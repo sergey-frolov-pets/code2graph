@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SiteFooter from "@/components/site/SiteFooter.vue";
 import McpConnectionTag from "@/components/site/McpConnectionTag.vue";
+import McpHandlesShowcase from "@/components/site/McpHandlesShowcase.vue";
 import McpResultPreview from "@/components/site/McpResultPreview.vue";
 import SiteHeader from "@/components/site/SiteHeader.vue";
 import { useAppRouter } from "@/composables/useAppRouter";
@@ -46,6 +47,8 @@ const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
         {{ t("site.mcp.summary") }}
       </p>
       <McpResultPreview />
+
+      <McpHandlesShowcase />
 
       <section aria-labelledby="mcp-tools-title">
         <h2 id="mcp-tools-title">

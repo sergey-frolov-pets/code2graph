@@ -31,3 +31,6 @@ sandbox/.cache-refresh/
 
 # черновая папка разработки
 tmp/
+
+# бэкапы от scripts/patch_review.py
+*.bak-review-*

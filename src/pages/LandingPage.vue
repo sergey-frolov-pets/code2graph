@@ -24,6 +24,7 @@ import {
   trackLanguagePage,
 } from "@/components/site/language-pages";
 import McpConnectionTag from "@/components/site/McpConnectionTag.vue";
+import McpHandlesShowcase from "@/components/site/McpHandlesShowcase.vue";
 import SiteHeader from "@/components/site/SiteHeader.vue";
 import { reportClick, reportOpen } from "@/analytics";
 import { useAppRouter } from "@/composables/useAppRouter";
@@ -333,6 +334,14 @@ function tryActiveScenario(): void {
             <McpConnectionTag />
           </button>
         </div>
+      </section>
+
+      <!-- Screen 3b: the handles an agent can set before it draws -->
+      <section
+        class="landing-section"
+        aria-label="Code2Graph MCP"
+      >
+        <McpHandlesShowcase compact />
       </section>
 
       <!-- Screen 4: two separate trust blocks, then the final call -->
