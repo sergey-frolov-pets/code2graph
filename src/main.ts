@@ -15,7 +15,17 @@ async function boot(): Promise<void> {
   void import("@/composables/usePumlShare").then((module) => {
     module.registerShareSupport();
   });
-  createApp(Root).mount("#app");
+  const app = createApp(Root);
+  // Ошибки рендера не глотаем: отдаём их диагностике в index.html,
+  // чтобы вместо пустого экрана был текст ошибки.
+  app.config.errorHandler = (error, _instance, info) => {
+    console.error("[code2graph] render error:", info, error);
+    window.dispatchEvent(
+      new ErrorEvent("error", { error, message: info + ": " + String(error) }),
+    );
+  };
+  app.mount("#app");
+  document.documentElement.dataset.c2gMounted = "1";
   // Один визит на открытие приложения; язык интерфейса прикладывается к нему
   // (раз в сутки) — см. reportAppVisit в @/analytics/usage.
   reportAppVisit(readInitialLocale());
