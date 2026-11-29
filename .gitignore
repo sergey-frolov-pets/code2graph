@@ -34,3 +34,5 @@ tmp/
 
 # бэкапы от scripts/patch_review.py
 *.bak-review-*
+dist-before/
+dist-an*/

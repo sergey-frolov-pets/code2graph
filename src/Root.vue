@@ -2,7 +2,6 @@
 import { computed, defineAsyncComponent, defineComponent, h, watch } from "vue";
 import AppUpdateBanner from "@/components/AppUpdateBanner.vue";
 import { bindAppRouterListeners, useAppRouter } from "@/composables/useAppRouter";
-import LandingPage from "@/pages/LandingPage.vue";
 
 const pageLoading = defineComponent({
   name: "PageLoading",
@@ -25,6 +24,7 @@ const asyncPage = (loader: () => Promise<{ default: object }>) =>
   });
 
 const App = asyncPage(() => import("@/App.vue"));
+const LandingPage = asyncPage(() => import("@/pages/LandingPage.vue"));
 const AccountPage = asyncPage(() => import("@/pages/AccountPage.vue"));
 const LanguagePage = asyncPage(() => import("@/pages/LanguagePage.vue"));
 const McpPage = asyncPage(() => import("@/pages/McpPage.vue"));
