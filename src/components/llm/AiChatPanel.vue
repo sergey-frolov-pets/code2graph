@@ -151,9 +151,7 @@ const {
 const {
   available: replySpeechAvailable,
   speakingId,
-  speakImmediately,
   rate: replySpeechRate,
-  speakReply,
   stopSpeaking,
   toggleReplySpeech,
 } = useReplySpeech();
@@ -1134,10 +1132,6 @@ async function runSend(
     session.messages.push(assistant);
     await persist(session);
 
-    if (speakImmediately.value && replySpeechAvailable.value) {
-      speakReply(assistant.id, assistant.content);
-    }
-
     if (
       assistant.proposal &&
       applyMode.value === "immediate" &&
@@ -2048,20 +2042,6 @@ async function onCopyChat(): Promise<void> {
               role="group"
               :aria-label="t('aiChat.speakReply')"
             >
-              <IconButton
-                :label="t('aiChat.speakImmediately')"
-                :pressed="speakImmediately"
-                keep-tooltip
-                extra-class="ai-chat-panel__tool"
-                data-testid="ai-chat-speak-immediate"
-                @click="speakImmediately = !speakImmediately"
-              >
-                <Volume2
-                  :size="16"
-                  :stroke-width="1.8"
-                  aria-hidden="true"
-                />
-              </IconButton>
               <label
                 class="ai-chat-panel__speech-rate"
                 @click.stop

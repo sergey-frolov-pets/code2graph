@@ -1,6 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
-  AI_CHAT_SPEAK_IMMEDIATE_STORAGE_KEY,
   AI_CHAT_SPEECH_RATE_STORAGE_KEY,
   parseAiChatSpeechRate,
   type AiChatSpeechRate,
@@ -12,7 +11,6 @@ import { stripReplySpeechMarkup } from "@/utils/reply-speech";
 
 const available = ref(false);
 const speakingId = ref<string | null>(null);
-const speakImmediately = ref(readStorageItem(AI_CHAT_SPEAK_IMMEDIATE_STORAGE_KEY) === "1");
 const rate = ref<AiChatSpeechRate>(parseAiChatSpeechRate(readStorageItem(AI_CHAT_SPEECH_RATE_STORAGE_KEY)));
 
 let voicesListener: (() => void) | null = null;
@@ -91,10 +89,6 @@ function toggleReplySpeech(id: string, text: string): void {
   speakReply(id, text);
 }
 
-watch(speakImmediately, (value) => {
-  writeStorageItem(AI_CHAT_SPEAK_IMMEDIATE_STORAGE_KEY, value ? "1" : "0");
-});
-
 watch(rate, (value) => {
   writeStorageItem(AI_CHAT_SPEECH_RATE_STORAGE_KEY, String(value));
 });
@@ -116,7 +110,6 @@ export function useReplySpeech() {
   return {
     available,
     speakingId,
-    speakImmediately,
     rate,
     speakReply,
     stopSpeaking,
@@ -130,6 +123,5 @@ export function resetReplySpeechForTests(): void {
   detachVoicesListener();
   listenerCount = 0;
   available.value = false;
-  speakImmediately.value = readStorageItem(AI_CHAT_SPEAK_IMMEDIATE_STORAGE_KEY) === "1";
   rate.value = parseAiChatSpeechRate(readStorageItem(AI_CHAT_SPEECH_RATE_STORAGE_KEY));
 }

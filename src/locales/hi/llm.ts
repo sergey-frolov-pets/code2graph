@@ -420,7 +420,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "कॉपी करें",
   "aiChat.speakReply": "आवाज़ में उत्तर दें",
   "aiChat.stopSpeaking": "आवाज़ रोकें",
-  "aiChat.speakImmediately": "तुरंत आवाज़ में उत्तर दें",
   "aiChat.speechRate": "उत्तर की गति",
   "aiChat.copyChat": "चैट कॉपी करें",
   "aiChat.cancel": "रद्द करें",

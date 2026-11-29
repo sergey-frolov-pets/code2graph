@@ -421,7 +421,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "Copiar",
   "aiChat.speakReply": "Responder con voz",
   "aiChat.stopSpeaking": "Detener la voz",
-  "aiChat.speakImmediately": "Responder con voz al instante",
   "aiChat.speechRate": "Velocidad de la respuesta",
   "aiChat.copyChat": "Copiar chat",
   "aiChat.cancel": "Cancelar",

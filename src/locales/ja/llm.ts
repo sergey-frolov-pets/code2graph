@@ -421,7 +421,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "コピー",
   "aiChat.speakReply": "音声で読む",
   "aiChat.stopSpeaking": "読み上げを停止",
-  "aiChat.speakImmediately": "すぐに音声で読む",
   "aiChat.speechRate": "読み上げ速度",
   "aiChat.copyChat": "チャットをコピー",
   "aiChat.cancel": "キャンセル",

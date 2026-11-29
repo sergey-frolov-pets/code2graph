@@ -420,7 +420,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "复制",
   "aiChat.speakReply": "语音朗读",
   "aiChat.stopSpeaking": "停止朗读",
-  "aiChat.speakImmediately": "立即语音朗读",
   "aiChat.speechRate": "回复速度",
   "aiChat.copyChat": "复制聊天",
   "aiChat.cancel": "取消",

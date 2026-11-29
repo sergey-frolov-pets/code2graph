@@ -733,12 +733,11 @@ describe("AiChatPanel layout", () => {
     await nextTick();
     (view.host.querySelector("[data-testid='ai-chat-modes']") as HTMLButtonElement).click();
     await nextTick();
-    expect(view.host.querySelector("[data-testid='ai-chat-speak-immediate']")).toBeNull();
     expect(view.host.querySelector("[data-testid='ai-chat-speech-rate']")).toBeNull();
     view.unmount();
   });
 
-  it("places speak next to copy and offers immediate speech with a rate", async () => {
+  it("places speak next to copy and offers a speech rate", async () => {
     useLocale().setLocale("ru");
     const spoken: Array<{ text: string; rate: number }> = [];
     class FakeUtterance {
@@ -781,12 +780,7 @@ describe("AiChatPanel layout", () => {
 
     (view.host.querySelector("[data-testid='ai-chat-modes']") as HTMLButtonElement).click();
     await nextTick();
-    const immediate = view.host.querySelector(
-      "[data-testid='ai-chat-speak-immediate']",
-    ) as HTMLButtonElement;
     const rate = view.host.querySelector("[data-testid='ai-chat-speech-rate']") as HTMLSelectElement;
-    expect(immediate).not.toBeNull();
-    expect(immediate.getAttribute("aria-label")).toBe("Ответить голосом сразу");
     expect(rate.value).toBe("1");
     expect([...rate.options].map((option) => option.value)).toEqual([
       "0.75",

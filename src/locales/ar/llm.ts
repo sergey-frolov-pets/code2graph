@@ -421,7 +421,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "نسخ",
   "aiChat.speakReply": "الرد بالصوت",
   "aiChat.stopSpeaking": "إيقاف الصوت",
-  "aiChat.speakImmediately": "الرد بالصوت فورًا",
   "aiChat.speechRate": "سرعة الرد",
   "aiChat.copyChat": "نسخ الدردشة",
   "aiChat.cancel": "إلغاء",

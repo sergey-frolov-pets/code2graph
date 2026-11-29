@@ -194,7 +194,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "Copy",
   "aiChat.speakReply": "Speak reply",
   "aiChat.stopSpeaking": "Stop speaking",
-  "aiChat.speakImmediately": "Speak replies aloud",
   "aiChat.speechRate": "Reply speed",
   "aiChat.copyChat": "Copy chat",
   "aiChat.generateError": "Failed to get an AI answer",

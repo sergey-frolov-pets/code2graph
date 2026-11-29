@@ -421,7 +421,6 @@ export const llmMessages = {
   "aiChat.copyMessage": "Kopieren",
   "aiChat.speakReply": "Antwort vorlesen",
   "aiChat.stopSpeaking": "Vorlesen stoppen",
-  "aiChat.speakImmediately": "Antworten sofort vorlesen",
   "aiChat.speechRate": "Antwortgeschwindigkeit",
   "aiChat.copyChat": "Chat kopieren",
   "aiChat.cancel": "Abbrechen",
