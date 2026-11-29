@@ -71,18 +71,13 @@ export function readVendorPayloads() {
   return { vizGlobalPayload, plantumlPayload };
 }
 
-const ERROR_HANDLER_SCRIPT = `
-      window.addEventListener("error", function (event) {
-        var root = document.getElementById("app");
-        if (!root || root.querySelector(".app-shell")) {
-          return;
-        }
-        var message = event.error ? String(event.error) : String(event.message || "unknown");
-        root.innerHTML =
-          '<pre style="padding:16px;color:#c4314b;white-space:pre-wrap;font:14px/1.4 monospace">Ошибка запуска: ' +
-          message +
-          "</pre>";
-      });`;
+// Общий файл диагностики: один и тот же код работает и в обычной сборке
+// (index.html), и здесь — шаблон single-file собирается с нуля, поэтому
+// правки в index.html до опубликованной страницы не доходят.
+const BOOT_DIAGNOSTICS_SCRIPT = readFileSync(
+  path.join(appRoot, "public", "boot-diagnostics.js"),
+  "utf8",
+);
 
 export const LOADING_SHELL_INNER = `
       <div class="app-boot-loader" role="status" aria-live="polite" aria-label="Code2Graph">
@@ -386,7 +381,7 @@ ${SPA_PATH_RESTORE_SCRIPT}
   <body>
 ${LOADING_SHELL}
     <script>
-${ERROR_HANDLER_SCRIPT}
+${escapeScriptContent(BOOT_DIAGNOSTICS_SCRIPT)}
     </script>
     <script type="application/json" id="vendor-viz-global">${vizGlobalPayload}</script>
     <script type="application/json" id="vendor-plantuml">${plantumlPayload}</script>
@@ -493,7 +488,7 @@ ${stylesheet}${preloadTags}    ${includePwaBootstrap ? `<script>\n${escapeScript
   <body>
 ${LOADING_SHELL}
     <script>
-${ERROR_HANDLER_SCRIPT}
+${escapeScriptContent(BOOT_DIAGNOSTICS_SCRIPT)}
     </script>
 ${scriptTags}
 ${analyticsSnippet()}
