@@ -59,7 +59,7 @@ describe("EditorToolbar surface switch", () => {
   });
 
   it("puts a compact show-preview control beside the mode switch in AI chat", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountToolbar({
       builderAvailable: true,
       aiChatAvailable: true,
@@ -81,7 +81,7 @@ describe("EditorToolbar surface switch", () => {
   });
 
   it("puts a compact show-preview control beside the mode switch in the step editor", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountToolbar({
       builderAvailable: true,
       aiChatAvailable: true,
@@ -111,7 +111,7 @@ describe("EditorToolbar surface switch", () => {
   });
 
   it("keeps only the mode switch and expand control while AI chat is open", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountToolbar({
       builderAvailable: true,
       aiChatAvailable: true,

@@ -10,6 +10,11 @@
  *
  * app.mount() в src/main.ts выставляет documentElement.dataset.c2gMounted = "1"
  * и data-c2g-stage (boot-enter → config-done → mounted).
+ * Флаг значит только «модуль дошёл до mount». Сам экран появляется позже:
+ * корневой компонент подгружает страницу отдельным чанком и до этого
+ * рисует .app-boot-placeholder. Пока на месте нет настоящей страницы
+ * (.app-shell и соседние корни), «запустился» не считаем — иначе сбой
+ * чанка редактора оставляет пустой экран, а диагностика молчит.
  */
 (function () {
   var errors = [];
@@ -21,6 +26,16 @@
   }
   function mounted() {
     return document.documentElement.dataset.c2gMounted === "1";
+  }
+  function shellReady() {
+    if (!mounted()) return false;
+    var app = document.getElementById("app");
+    if (!app) return false;
+    return Boolean(
+      app.querySelector(
+        ".app-shell, .dashboard-embed, .site-page, .ai-chat-share-page, .preview-window, .app-boot-error",
+      ),
+    );
   }
   function stage() {
     return document.documentElement.dataset.c2gStage || "";
@@ -111,21 +126,24 @@
   function ensureBox() {
     var app = document.getElementById("app");
     if (!app) return null;
-    if (box) return box;
+    if (box && box.isConnected) return box;
     box = document.createElement("div");
     box.style.cssText =
-      "max-width:34rem;margin:0 auto;padding:20px;font:14px/1.5 system-ui,sans-serif;color:#111;" +
-      "background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.12)";
-    var loader = app.querySelector(".app-boot-loader");
+      "position:fixed;z-index:100000;left:50%;top:12vh;transform:translateX(-50%);" +
+      "width:min(34rem,calc(100% - 32px));padding:20px;font:14px/1.5 system-ui,sans-serif;color:#111;" +
+      "background:#fff;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18)";
+    // До mount лоадер ещё наш. После mount #app принадлежит Vue:
+    // подменять его узлы нельзя, из-за этого падает insertBefore и экран пустеет.
+    var loader = mounted() ? null : app.querySelector(".app-boot-loader");
     if (loader) {
       loader.replaceWith(box);
     } else {
-      app.appendChild(box);
+      document.body.appendChild(box);
     }
     return box;
   }
   function render() {
-    if (mounted()) {
+    if (shellReady()) {
       removeBox();
       return;
     }
@@ -188,7 +206,7 @@
   function startTicker() {
     if (tickTimer) return;
     tickTimer = setInterval(function () {
-      if (mounted()) {
+      if (shellReady()) {
         clearInterval(tickTimer);
         tickTimer = 0;
         removeBox();
@@ -198,18 +216,21 @@
     }, 1000);
   }
   function scheduleShow() {
+    startTicker();
     if (box) {
       render();
       return;
     }
-    startTicker();
     setTimeout(render, graceMs());
   }
   function checkMountedButEmpty() {
     var app = document.getElementById("app");
-    if (!app) return;
-    if (mounted() && app.children.length === 0) {
-      push("приложение смонтировалось, но #app пуст");
+    if (!app || shellReady() || errors.length === 0) return;
+    if (
+      app.children.length === 0 ||
+      app.querySelector(".app-boot-placeholder, .app-boot-loader")
+    ) {
+      push("приложение смонтировалось, но экран пуст");
       render();
     }
   }

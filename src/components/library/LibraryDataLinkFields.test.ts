@@ -68,7 +68,7 @@ describe("local data link address hint", () => {
   });
 
   it("shows a plain example URL, then a live link for the typed name", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     setLibraryTarget("local");
     mounted = mountFields();
     await flushSlugCheck();
@@ -135,7 +135,7 @@ describe("local data link address hint", () => {
     });
     prompt.mockClear();
 
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     setLibraryTarget("local");
     mounted = mountFields();
     await flushSlugCheck();
