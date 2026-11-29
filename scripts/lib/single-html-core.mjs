@@ -321,6 +321,8 @@ export function analyticsSnippet(
       (function () {
         var origin = "${safeOrigin}";
         if (origin === "") return;
+        // Просмотр страницы не отправляем: location бывает чужим.
+        window.goatcounter = { no_onload: true };
         var script = document.createElement("script");
         script.async = true;
         script.dataset.goatcounter = origin + "/count";

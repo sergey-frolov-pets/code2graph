@@ -42,12 +42,28 @@ function getApi(): GoatCounterApi | null {
 }
 
 /**
+ * Имена, которые мы имеем право отправлять: `visit/app`, `page/landing`,
+ * `click/site/github`, `open/png`, `surface/ai-chat`, `wizard/open`.
+ * Всё остальное — чужой ввод (URL из location, подстановка в вызов) — молча
+ * отбрасываем, чтобы в отчёт не попадали адреса вроде `/wave-roblox-executor`.
+ */
+const EVENT_NAME = /^[a-z][a-z0-9-]*(?:\/[a-z0-9._-]+){0,3}$/;
+
+export function isReportPath(name: string): boolean {
+  if (!EVENT_NAME.test(name)) {
+    return false;
+  }
+  // `a/..` проходит по буквам, но это путь, а не имя события.
+  return !name.split("/").some((part) => part === "." || part === "..");
+}
+
+/**
  * Report a custom event (clicks, visits, sections, open, surface, …).
  * Events are stored separately from pageviews in GoatCounter.
  */
 export function trackEvent(name: string, title?: string): void {
   const api = getApi();
-  if (!api?.count) {
+  if (!api?.count || !isReportPath(name)) {
     return;
   }
 

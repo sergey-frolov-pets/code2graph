@@ -262,6 +262,10 @@
             : configured.trim();
         if (origin === "") return;
         origin = origin.replace(/\/+$/, "");
+        // Просмотр страницы не отправляем: заголовок и путь берутся из
+        // location, а он бывает чужим (краулеры, прямые ссылки). Считаем
+        // только наши события из src/analytics — см. trackEvent().
+        window.goatcounter = { no_onload: true };
         var script = document.createElement("script");
         script.async = true;
         script.dataset.goatcounter = origin + "/count";

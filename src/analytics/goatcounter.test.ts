@@ -43,4 +43,31 @@ describe("goatcounter analytics", () => {
     expect(() => trackEvent("visit/app")).not.toThrow();
     expect(count).not.toHaveBeenCalled();
   });
+
+  it("drops a path that looks like a page address", () => {
+    trackEvent("/wave-roblox-executor");
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it("drops names outside our event vocabulary", () => {
+    trackEvent("Roblox Executor");
+    trackEvent("visit/app?x=1");
+    trackEvent("a/../../etc");
+    expect(count).not.toHaveBeenCalled();
+  });
+
+  it("keeps every event name we actually send", () => {
+    for (const name of [
+      "visit/app",
+      "page/landing",
+      "click/site/github",
+      "open/mermaid-powermap",
+      "surface/ai-chat",
+      "wizard/open",
+      "language/ru",
+    ]) {
+      trackEvent(name);
+    }
+    expect(count).toHaveBeenCalledTimes(7);
+  });
 });
