@@ -14,8 +14,67 @@
   function mounted() {
     return document.documentElement.dataset.c2gMounted === "1";
   }
+  var RELOAD_KEY = "c2g-autoreload-at";
+  // Старый index.html из кэша ссылается на чанки, которых после деплоя уже нет:
+  // браузер получает 404 на App-*.js и приложение не стартует. Один раз
+  // перезагружаем страницу с ?v=<время>, это идёт мимо кэша.
+  function isModuleFetchError(text) {
+    return /dynamically imported module|Importing a module script failed|Failed to fetch dynamically imported module/i.test(
+      text,
+    );
+  }
+  function autoReload() {
+    var now = Date.now();
+    var last = 0;
+    try {
+      last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+    } catch (e) {
+      last = 0;
+    }
+    if (now - last < 60000) return false;
+    try {
+      sessionStorage.setItem(RELOAD_KEY, String(now));
+    } catch (e) {
+      /* приватный режим */
+    }
+    var url = new URL(location.href);
+    url.searchParams.set("v", String(now));
+    location.replace(url.toString());
+    return true;
+  }
   function push(text) {
     if (errors.length < 6) errors.push(text);
+  }
+  function resourceReport() {
+    try {
+      var entries = performance.getEntriesByType("resource");
+      var js = [];
+      for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        if (!/\.(js|mjs)(\?|$)/.test(e.name)) continue;
+        var name = e.name.split("?")[0].split("/").pop();
+        js.push(
+          name +
+            " " +
+            Math.round(e.duration) +
+            "ms " +
+            (e.transferSize ? Math.round(e.transferSize / 1024) + "KB" : "из кэша"),
+        );
+      }
+      var tags = [];
+      var scripts = document.querySelectorAll("script[src]");
+      for (var j = 0; j < scripts.length; j++) {
+        var src = scripts[j].getAttribute("src") || "";
+        if (src.indexOf(".js") !== -1) tags.push(src.split("?")[0].split("/").pop());
+      }
+      return (
+        (js.length ? js.join("; ") : "js-запросов нет") +
+        " || теги: " +
+        (tags.length ? tags.join(", ") : "нет")
+      );
+    } catch (e) {
+      return "нет данных";
+    }
   }
   function describe(value) {
     if (!value) return "unknown";
@@ -50,6 +109,7 @@
     info.textContent = [
       "URL: " + location.href,
       "mounted: " + (mounted() ? "yes" : "no"),
+      "стадия: " + (document.documentElement.dataset.c2gStage || "нет (модуль не выполнялся)"),
       "сеть: " +
         (conn && conn.effectiveType ? conn.effectiveType : "?") +
         ", online=" +
@@ -57,6 +117,7 @@
       "UA: " + navigator.userAgent,
       "ошибки (" + errors.length + "):",
       errors.length ? errors.join("\n") : "нет перехваченных ошибок",
+      "js: " + resourceReport(),
     ].join("\n");
     box.appendChild(info);
     var button = document.createElement("button");
@@ -108,14 +169,18 @@
             (event.target.src || event.target.href || ""),
         );
       } else {
-        push(describe(event && (event.error || event)));
+        var text = describe(event && (event.error || event));
+        push(text);
+        if (isModuleFetchError(text) && autoReload()) return;
       }
       scheduleShow();
     },
     true,
   );
   window.addEventListener("unhandledrejection", function (event) {
-    push("promise " + describe(event && event.reason));
+    var text = describe(event && event.reason);
+    push("promise " + text);
+    if (isModuleFetchError(text) && autoReload()) return;
     scheduleShow();
   });
   setTimeout(show, 10000);

@@ -10,7 +10,14 @@ import "./styles/app.css";
 import "./styles/utilities.css";
 
 async function boot(): Promise<void> {
-  await loadDeploymentConfig();
+  document.documentElement.dataset.c2gStage = "boot-enter";
+  // Конфиг деплоя не должен держать старт: даже если сеть зависла,
+  // монтируемся через 2 с в локальном режиме.
+  await Promise.race([
+    loadDeploymentConfig(),
+    new Promise((resolve) => setTimeout(resolve, 2000)),
+  ]);
+  document.documentElement.dataset.c2gStage = "config-done";
   initInstallPromptCapture();
   void import("@/composables/usePumlShare").then((module) => {
     module.registerShareSupport();
@@ -25,6 +32,7 @@ async function boot(): Promise<void> {
     );
   };
   app.mount("#app");
+  document.documentElement.dataset.c2gStage = "mounted";
   document.documentElement.dataset.c2gMounted = "1";
   // Один визит на открытие приложения; язык интерфейса прикладывается к нему
   // (раз в сутки) — см. reportAppVisit в @/analytics/usage.

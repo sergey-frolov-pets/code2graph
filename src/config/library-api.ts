@@ -174,7 +174,16 @@ export async function loadDeploymentConfig(): Promise<void> {
 
   try {
     const url = new URL(DEPLOYMENT_CONFIG_FILE, document.baseURI || window.location.href);
-    const response = await fetch(url, { cache: "no-store" });
+    // Таймаут обязателен: на мобильной сети запрос может зависнуть без RST,
+    // а boot() ждёт этот промис и приложение не монтируется (белый экран).
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    let response: Response;
+    try {
+      response = await fetch(url, { cache: "no-store", signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!response.ok) {
       return;
     }
