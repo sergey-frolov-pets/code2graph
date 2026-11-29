@@ -81,7 +81,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("places next-step suggestions above the composer and keeps send inside it", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountChat();
     await nextTick();
 
@@ -173,7 +173,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("switches the composer button to stop only while a request is in flight and the field is empty", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const signals: AbortSignal[] = [];
     vi.mocked(sendAiChatMessage).mockImplementation(
       (input) =>
@@ -257,7 +257,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("shows compact token counts and hides composer hints while the draft has text", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const session: AiChatSession = {
       id: "session-with-usage",
       documentKey: "layout-test",
@@ -321,7 +321,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("stacks mode icons and places the provider under the model", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const added = addLlmAccount({
       providerId: LOCAL_LLM_PROVIDER_ID,
       label: "Домашний",
@@ -386,7 +386,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("switches starter chips to a new diagram and accepts a markdown file", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountChat();
     await nextTick();
 
@@ -437,7 +437,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("opens session search over the thread and copies the chat instead of sharing", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountChat();
     await nextTick();
 
@@ -462,7 +462,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("sends a suggestion on click and previews it on a long press", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     vi.mocked(sendAiChatMessage).mockClear();
     const view = mountChat();
     await nextTick();
@@ -556,7 +556,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("closes a hovered suggestion when the pointer leaves and skips it while modes are open", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountChat();
     await nextTick();
 
@@ -588,7 +588,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("attaches an oversized paste as a text file and leaves a short paste in the field", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountChat();
     await nextTick();
 
@@ -658,7 +658,7 @@ describe("AiChatPanel layout", () => {
 
     (window as unknown as { SpeechRecognition?: typeof FakeRecognition }).SpeechRecognition =
       FakeRecognition;
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     vi.mocked(sendAiChatMessage).mockClear();
     const view = mountChat();
 
@@ -713,7 +713,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("names the composer mode icons for the current diagram and confirmation", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     localStorage.setItem(AI_CHAT_CONTEXT_MODE_STORAGE_KEY, "current");
     localStorage.setItem(AI_CHAT_APPLY_MODE_STORAGE_KEY, "proposal");
     const view = mountChat();
@@ -728,7 +728,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("hides voice controls when the system has no speech synthesis", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const view = mountChat();
     await nextTick();
     (view.host.querySelector("[data-testid='ai-chat-modes']") as HTMLButtonElement).click();
@@ -738,7 +738,7 @@ describe("AiChatPanel layout", () => {
   });
 
   it("places speak next to copy and offers a speech rate", async () => {
-    useLocale().setLocale("ru");
+    await useLocale().setLocale("ru");
     const spoken: Array<{ text: string; rate: number }> = [];
     class FakeUtterance {
       lang = "";
