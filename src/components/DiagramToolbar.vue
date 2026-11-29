@@ -5,12 +5,10 @@ import DiagramSizeControls from "@/components/DiagramSizeControls.vue";
 import ActionIcon from "@/components/icons/ActionIcon.vue";
 import FileBadgeIcon from "@/components/icons/FileBadgeIcon.vue";
 import PresentationGlyph from "@/components/preview/PresentationGlyph.vue";
-import QualityBadge from "@/components/preview/QualityBadge.vue";
 import IconButton from "@/components/IconButton.vue";
 import TooltipWrap from "@/components/TooltipWrap.vue";
 import { useFeatureGate } from "@/composables/useFeatureGate";
 import { useLocale } from "@/composables/useLocale";
-import { useSvgQuality } from "@/composables/useSvgQuality";
 import {
   DEFAULT_PREVIEW_BG,
   isTransparentPreviewBg,
@@ -156,11 +154,7 @@ const previewTextColor = computed(() => {
   return contrastTextColor(props.previewBackground) ?? "#1f2328";
 });
 
-const { report: qualityReport, blocked: qualityBlocked } = useSvgQuality(() => props.svg);
-
-const exportDisabled = computed(
-  () => !props.canExport || !allowExport.value || qualityBlocked.value,
-);
+const exportDisabled = computed(() => !props.canExport || !allowExport.value);
 
 const copiedPng = ref(false);
 let copyAckTimer = 0;
@@ -339,11 +333,6 @@ async function acknowledgeCopiedPng(): Promise<void> {
         <PresentationGlyph name="next" />
       </IconButton>
     </div>
-
-    <QualityBadge
-      v-if="qualityReport"
-      :report="qualityReport"
-    />
 
     <div
       class="preview-toolbar__export"

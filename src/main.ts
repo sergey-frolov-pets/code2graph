@@ -2,6 +2,7 @@ import { createApp } from "vue";
 import { reportAppVisit } from "@/analytics";
 import { useAnalytics } from "@/composables/useAnalytics";
 import { readInitialLocale } from "@/composables/useLocale";
+import { ensureLocale } from "@/locales/messages";
 import { loadDeploymentConfig } from "@/config/library-api";
 import Root from "./Root.vue";
 import { initInstallPromptCapture } from "./pwa/installPromptState";
@@ -22,6 +23,13 @@ async function boot(): Promise<void> {
   void import("@/composables/usePumlShare").then((module) => {
     module.registerShareSupport();
   });
+  // Словарь активного языка нужен до первого рендера, иначе интерфейс
+  // мигнёт английским. Долгая сеть не должна держать старт: 3 с — потолок.
+  await Promise.race([
+    ensureLocale(readInitialLocale()),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
+  document.documentElement.dataset.c2gStage = "locale-done";
   const app = createApp(Root);
   // Ошибки рендера не глотаем: отдаём их диагностике в index.html,
   // чтобы вместо пустого экрана был текст ошибки.

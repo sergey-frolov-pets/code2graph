@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppLocale } from "@/constants/i18n";
-import { messagesByLocale } from "@/locales/messages";
+import { ensureLocale, messagesByLocale } from "@/locales/messages";
 import type { LocaleKey } from "@/locales/types";
 import {
   resolveLocalizedSnippet,
@@ -9,9 +9,12 @@ import {
 
 const LOCALES: readonly AppLocale[] = ["ru", "en"];
 
+// Словари грузятся по требованию, а тесту нужны все сразу.
+await Promise.all(LOCALES.map((locale) => ensureLocale(locale)));
+
 function expectCopy(key: LocaleKey): void {
   for (const locale of LOCALES) {
-    expect(messagesByLocale[locale][key]?.trim().length).toBeGreaterThan(0);
+    expect(messagesByLocale[locale]?.[key]?.trim().length).toBeGreaterThan(0);
   }
 }
 

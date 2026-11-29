@@ -7,7 +7,7 @@ import {
   type AppLocale,
 } from "@/constants/i18n";
 import type { LocaleKey } from "@/locales/types";
-import { formatMessage, messagesByLocale } from "@/locales/messages";
+import { ensureLocale, formatMessage, messagesByLocale } from "@/locales/messages";
 import { readStorageItem, writeStorageItem } from "@/core/safe-storage";
 
 export function translateForLocale(
@@ -15,8 +15,11 @@ export function translateForLocale(
   key: LocaleKey,
   params?: Record<string, string | number>,
 ): string {
-  const template =
-    messagesByLocale[locale][key] ?? messagesByLocale[DEFAULT_LOCALE][key] ?? key;
+  // Словарь невыбранного языка ещё не загружен — тогда молча берём fallback,
+  // а не падаем на undefined.
+  const dictionary = messagesByLocale[locale];
+  const fallback = messagesByLocale[DEFAULT_LOCALE];
+  const template = dictionary?.[key] ?? fallback?.[key] ?? key;
   return formatMessage(template, params);
 }
 
@@ -66,7 +69,12 @@ export function useLocale() {
     return translateForLocale(locale.value, key, params);
   }
 
-  function setLocale(value: AppLocale): void {
+  // Сначала грузим словарь, потом переключаем: иначе первый кадр
+  // после смены языка покажет ключи вместо текста.
+  async function setLocale(value: AppLocale): Promise<void> {
+    if (!messagesByLocale[value]) {
+      await ensureLocale(value).catch(() => undefined);
+    }
     locale.value = value;
   }
 

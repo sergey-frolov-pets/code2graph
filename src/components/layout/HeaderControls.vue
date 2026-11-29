@@ -18,7 +18,7 @@ const themeToggleLabel = computed(() =>
 );
 
 function onLocaleChange(event: Event): void {
-  setLocale((event.target as HTMLSelectElement).value as AppLocale);
+  void setLocale((event.target as HTMLSelectElement).value as AppLocale);
 }
 </script>
 

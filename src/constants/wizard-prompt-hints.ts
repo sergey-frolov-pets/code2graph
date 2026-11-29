@@ -12,6 +12,6 @@ export function getWizardTypePromptHint(
   locale: AppLocale,
 ): string {
   const key = promptHintKey(diagramType);
-  const value = messagesByLocale[locale][key];
+  const value = messagesByLocale[locale]?.[key] ?? messagesByLocale.en?.[key];
   return typeof value === "string" ? value : "";
 }

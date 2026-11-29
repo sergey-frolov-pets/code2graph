@@ -1,40 +1,55 @@
 import type { AppLocale } from "@/constants/i18n";
-import { arMessages } from "./ar";
-import { deMessages } from "./de";
 import { enMessages } from "./en";
-import { esMessages } from "./es";
-import { hiMessages } from "./hi";
-import { jaMessages } from "./ja";
-import { ptMessages } from "./pt";
-import { ruMessages } from "./ru";
-import { zhMessages } from "./zh";
 import type { LocaleMessages } from "./types";
 
 export type { LocaleMessages } from "./types";
+export { enMessages };
 
-export {
-  arMessages,
-  deMessages,
-  enMessages,
-  esMessages,
-  hiMessages,
-  jaMessages,
-  ptMessages,
-  ruMessages,
-  zhMessages,
+/**
+ * Загрузчики словарей. Английский лежит в стартовом бандле как fallback,
+ * остальные языки подтягиваются отдельными чанками по требованию:
+ * девять полных словарей — это больше половины веса первого экрана.
+ */
+const loaders: Record<AppLocale, () => Promise<LocaleMessages>> = {
+  en: async () => enMessages,
+  ru: () => import("./ru").then((m) => m.ruMessages),
+  es: () => import("./es").then((m) => m.esMessages),
+  zh: () => import("./zh").then((m) => m.zhMessages),
+  ja: () => import("./ja").then((m) => m.jaMessages),
+  hi: () => import("./hi").then((m) => m.hiMessages),
+  pt: () => import("./pt").then((m) => m.ptMessages),
+  de: () => import("./de").then((m) => m.deMessages),
+  ar: () => import("./ar").then((m) => m.arMessages),
 };
 
-export const messagesByLocale: Record<AppLocale, LocaleMessages> = {
+/** Загруженные словари. Кроме en появляются после ensureLocale. */
+export const messagesByLocale: Partial<Record<AppLocale, LocaleMessages>> = {
   en: enMessages,
-  ru: ruMessages,
-  es: esMessages,
-  zh: zhMessages,
-  ja: jaMessages,
-  hi: hiMessages,
-  pt: ptMessages,
-  de: deMessages,
-  ar: arMessages,
 };
+
+const pending = new Map<AppLocale, Promise<void>>();
+
+/** Гарантирует, что словарь языка загружен. Повторные вызовы делят один запрос. */
+export function ensureLocale(locale: AppLocale): Promise<void> {
+  if (messagesByLocale[locale]) {
+    return Promise.resolve();
+  }
+  const running = pending.get(locale);
+  if (running) {
+    return running;
+  }
+  const loading = loaders[locale]()
+    .then((messages) => {
+      messagesByLocale[locale] = messages;
+      pending.delete(locale);
+    })
+    .catch((error) => {
+      pending.delete(locale);
+      throw error;
+    });
+  pending.set(locale, loading);
+  return loading;
+}
 
 export function formatMessage(
   template: string,
