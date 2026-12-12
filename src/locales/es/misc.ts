@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "Ancho, px",
   "toolbar.imageHeight": "Alto, px",
   "toolbar.imageSizeReset": "Tamaño natural",
+  "toolbar.imageSizeHint": "Basta el ancho o el alto: el otro se recalcula.",
   "toolbar.exportPng": "Exportar PNG",
   "toolbar.copyPng": "Copiar PNG al portapapeles",
   "toolbar.copyPngDone": "PNG copiado al portapapeles",

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizedAppError } from "@/utils/localized-app-error";
-import { copyPngBlobToClipboard } from "@/services/export/file-download";
+import { copyPngBlobToClipboard, svgToPngBlob } from "@/services/export/file-download";
+import * as rasterSource from "@/services/export/svg-raster-source";
 
 const PNG_MIME_TYPE = "image/png";
 
@@ -11,6 +12,47 @@ function stubClipboard(write: (items: ClipboardItem[]) => Promise<void>): void {
     value: { write },
   });
 }
+
+describe("svgToPngBlob", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("decodes the svg at the target pixels and keeps the viewBox", async () => {
+    let loaded = "";
+    vi.spyOn(rasterSource, "loadSvgDocumentImage").mockImplementation(async (markup) => {
+      loaded = markup;
+      return new Image();
+    });
+    const create = document.createElement.bind(document);
+    const drawImage = vi.fn();
+    vi.spyOn(document, "createElement").mockImplementation((tag: string, options?: ElementCreationOptions) => {
+      if (tag !== "canvas") return create(tag, options);
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          fillStyle: "",
+          fillRect: () => undefined,
+          drawImage,
+        }),
+        toBlob: (callback: (blob: Blob | null) => void) => {
+          callback(new Blob(["png"], { type: PNG_MIME_TYPE }));
+        },
+      } as unknown as HTMLCanvasElement;
+    });
+
+    const svg =
+      '<svg width="800" height="1600" viewBox="0 0 400 800" xmlns="http://www.w3.org/2000/svg"></svg>';
+    await svgToPngBlob(svg, "#ffffff", { width: 2048, height: 4096 });
+
+    const root = new DOMParser().parseFromString(loaded, "image/svg+xml").documentElement;
+    expect(root.getAttribute("width")).toBe("2048");
+    expect(root.getAttribute("height")).toBe("4096");
+    expect(root.getAttribute("viewBox")).toBe("0 0 400 800");
+    expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2048, 4096);
+  });
+});
 
 describe("copyPngBlobToClipboard", () => {
   afterEach(() => {

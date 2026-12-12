@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "चौड़ाई, px",
   "toolbar.imageHeight": "ऊँचाई, px",
   "toolbar.imageSizeReset": "प्राकृतिक आकार",
+  "toolbar.imageSizeHint": "चौड़ाई या ऊँचाई काफी है — दूसरी भुजा अपने आप बदलेगी।",
   "toolbar.exportPng": "PNG निर्यात करें",
   "toolbar.copyPng": "PNG क्लिपबोर्ड पर कॉपी करें",
   "toolbar.copyPngDone": "PNG क्लिपबोर्ड पर कॉपी हो गया",
