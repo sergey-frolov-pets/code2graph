@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { powermapEngine } from "@/services/mermaid/ext/engines/powermap";
+import { FULL_NAME_FONT, FULL_TITLE_FONT, NAME_FONT, TITLE_FONT } from "@/services/powermap-studio/layout/card";
+import { THEMES } from "@/services/powermap-studio/theme";
 import { docUsesStudioLayout, renderStudioSvg, studioDocOf } from "@/services/powermap-studio/bridge";
 import { parseMermaid } from "@/services/powermap-studio/parse/adapter";
 
@@ -101,6 +103,15 @@ ceo -supporter-> cfo label=сделки labelAt=180,90
     expect(parsed.doc!.relations[0]!.labelAt).toEqual({ x: 180, y: 90 });
     const svg = powermapEngine.render(powermapEngine.parse(source).value!, {});
     expect(svg).toMatch(/<text class="edge-label"[^>]*x="180"[^>]*y="90"[^>]*>сделки<\/text>/);
+  });
+
+  it("полная карточка в SVG берёт свой кегль, а не компактный 14/12", () => {
+    const svg = powermapEngine.render(powermapEngine.parse(COORDS).value!, {});
+    expect(svg).toContain(`.card-full .name{font-size:${FULL_NAME_FONT}px;font-weight:700}`);
+    expect(svg).toContain(`.card-full .title{font-size:${FULL_TITLE_FONT}px;fill:${THEMES.light.inkMuted}}`);
+    expect(svg).toContain(`.card-compact .name{font-size:${NAME_FONT}px;font-weight:600}`);
+    expect(svg).toContain(`.card-compact .title{font-size:${TITLE_FONT}px;fill:${THEMES.light.inkMuted}}`);
+    expect(svg).not.toMatch(/(^|})\.name\{font-size/);
   });
 });
 
