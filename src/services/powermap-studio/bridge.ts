@@ -1,7 +1,8 @@
 /**
  * Рендер PowerMapper в Code2Graph.
- * Файлы `.mmd` с ручной раскладкой (x/y/pin, via, strip, reports style)
+ * Файлы с ручной раскладкой (x/y/pin, via, labelAt, strip, reports style)
  * рисуются тем же `computeLayout` + `renderSvg`, что и в PowerMapper.
+ * Ширина текста карточки и подписи берётся из `textWidth` PowerMapper.
  */
 import { computeLayout } from "@/services/powermap-studio/layout/layout";
 import { stripIsDefault } from "@/services/powermap-studio/model/strip";
@@ -32,7 +33,8 @@ export function docUsesStudioLayout(doc: PowerMapDoc): boolean {
       relation.fromSide !== undefined ||
       relation.toSide !== undefined ||
       relation.fromAlong !== undefined ||
-      relation.toAlong !== undefined,
+      relation.toAlong !== undefined ||
+      relation.labelAt !== undefined,
   );
 }
 
