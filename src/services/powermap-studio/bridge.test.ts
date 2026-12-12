@@ -103,6 +103,8 @@ ceo -supporter-> cfo label=сделки labelAt=180,90
     expect(parsed.doc!.relations[0]!.labelAt).toEqual({ x: 180, y: 90 });
     const svg = powermapEngine.render(powermapEngine.parse(source).value!, {});
     expect(svg).toMatch(/<text class="edge-label"[^>]*x="180"[^>]*y="90"[^>]*>сделки<\/text>/);
+    expect(svg).toContain("text:not(.edge-label){fill:#1f2328}");
+    expect(svg).toMatch(/<text class="edge-label"[^>]*fill="#1a7f37"[^>]*>сделки<\/text>/);
   });
 
   it("полная карточка в SVG берёт свой кегль, а не компактный 14/12", () => {
