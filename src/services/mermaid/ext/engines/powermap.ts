@@ -22,6 +22,13 @@ import {
 import { growPlotToAspect, parseAspectDirective, type ChartAspect } from "../chart-aspect";
 import { clipToNearEdge, pullOffFrameStrokes, repairLanePath, routeCompact } from "./edge-lanes";
 import type { ExtEngine, ExtParseError, ExtParseResult, ExtRenderOptions } from "../types";
+import { parseMermaid } from "@/services/powermap-studio/parse/adapter";
+import {
+  docUsesStudioLayout,
+  rememberStudioDoc,
+  renderStudioSvg,
+  studioDocOf,
+} from "@/services/powermap-studio/bridge";
 import { isColor } from "./waterfall/directive-parsers";
 import {
   AVATAR_DEFAULT_PX,
@@ -111,6 +118,16 @@ export type PowerTeam = TeamStyle;
 /** Как команды раскладываются друг относительно друга. */
 export type PowerTeamLayout = TeamLayoutSpec;
 
+/**
+ * Ручная позиция карточки из PowerMapper (`x=`/`y=`/`pin=`).
+ * Единицы — пиксели документа, те же, что у раскладки PowerMapper.
+ */
+export interface PowerPosition {
+  x: number;
+  y: number;
+  pinned?: boolean;
+}
+
 export interface PowerModel {
   title?: string;
   company?: string;
@@ -132,6 +149,11 @@ export interface PowerModel {
   /** Объявленные команды. Пусто — команды не используются, раскладка прежняя. */
   teams: PowerTeam[];
   teamLayout: PowerTeamLayout;
+  /**
+   * Ручные позиции карточек (`x=`/`y=`/`pin=`). Пусто — авто-раскладка Code2Graph.
+   * Если позиции есть, рисует рендер PowerMapper.
+   */
+  positions?: Record<string, PowerPosition>;
 }
 
 const ROLES: readonly ScoreSwatch[] = [
@@ -273,7 +295,7 @@ function normalizeLinkStyle(raw: string): LinkStroke | null {
 }
 
 const PERSON_ATTR_RE =
-  /^(role|influence|action|attitude|counterpart|photo|gender|avatar|team)=("[^"]*"|'[^']*'|\S*)\s*/i;
+  /^(role|influence|action|attitude|counterpart|photo|gender|avatar|team|x|y|pin)=("[^"]*"|'[^']*'|\S*)\s*/i;
 
 interface PersonAttrs {
   role?: ScoreSwatch;
@@ -285,6 +307,9 @@ interface PersonAttrs {
   gender?: AvatarGender;
   hideAvatar?: boolean;
   team?: string;
+  x?: number;
+  y?: number;
+  pinned?: boolean;
 }
 
 function parsePersonAttrs(tail: string): { attrs?: PersonAttrs; error?: string } {
@@ -328,10 +353,24 @@ function parsePersonAttrs(tail: string): { attrs?: PersonAttrs; error?: string }
       else if (!/^[\p{L}\p{N}_./-]+$/u.test(value)) {
         return { error: `команда узла: ожидается идентификатор из букв, цифр, _ и -, получено «${value}»` };
       } else attrs.team = value;
+    } else if (key === "x" || key === "y") {
+      const num = Number(value);
+      if (!value.trim() || !Number.isFinite(num)) {
+        return { error: `координата ${key}: ожидается число, получено «${value}»` };
+      }
+      attrs[key] = num;
+    } else if (key === "pin") {
+      if (/^(1|true|on|yes)$/i.test(value)) attrs.pinned = true;
+      else if (/^(0|false|off|no)$/i.test(value)) attrs.pinned = false;
+      else return { error: `pin: ожидается 1 или 0, получено «${value}»` };
     }
     rest = rest.slice(match[0].length).trim();
   }
   if (rest) return { error: `неизвестный параметр узла «${rest}»` };
+  if ((attrs.x === undefined) !== (attrs.y === undefined)) {
+    return { error: "координаты карточки: нужны x и y вместе" };
+  }
+  if (attrs.x !== undefined && attrs.pinned === undefined) attrs.pinned = true;
   return { attrs };
 }
 
@@ -349,7 +388,7 @@ function splitBracket(raw: string): { body: string; tail: string } {
   if (open >= 0 && close > open) {
     return { body: raw.slice(0, close + 1).trim(), tail: raw.slice(close + 1).trim() };
   }
-  const attrAt = /(?:^|\s)(?:role|influence|action|attitude|counterpart|photo|gender|avatar|team)=/i.exec(raw);
+  const attrAt = /(?:^|\s)(?:role|influence|action|attitude|counterpart|photo|gender|avatar|team|x|y|pin)=/i.exec(raw);
   if (attrAt && attrAt.index > 0) {
     return { body: raw.slice(0, attrAt.index).trim(), tail: raw.slice(attrAt.index).trim() };
   }
@@ -479,6 +518,7 @@ export function parsePowermap(source: string): ExtParseResult<PowerModel> {
   const links: PowerLinkStyle[] = [];
   const linkIndex = new Map<string, PowerLinkStyle>();
   const teams: PowerTeam[] = [];
+  const positions: Record<string, PowerPosition> = {};
   const teamIndex = new Map<string, PowerTeam>();
   const teamLayout: PowerTeamLayout = { ...DEFAULT_TEAM_LAYOUT };
   const hidden: string[] = [];
@@ -678,6 +718,14 @@ export function parsePowermap(source: string): ExtParseResult<PowerModel> {
       continue;
     }
     ensure(id, label || id, parsedAttrs.attrs);
+    const attrs = parsedAttrs.attrs;
+    if (attrs?.x !== undefined && attrs.y !== undefined) {
+      positions[id] = {
+        x: attrs.x,
+        y: attrs.y,
+        ...(attrs.pinned === false ? { pinned: false } : { pinned: true }),
+      };
+    }
   }
 
   if (people.length === 0) {
@@ -790,6 +838,7 @@ export function parsePowermap(source: string): ExtParseResult<PowerModel> {
       virtualRoot: roots.length > 1,
       teams: orderTeams(teams),
       teamLayout,
+      ...(Object.keys(positions).length > 0 ? { positions } : {}),
     },
   };
 }
@@ -3663,7 +3712,28 @@ function drawComms(
   });
 }
 
+/** Директивы, которые понимает только рендер PowerMapper. */
+const STUDIO_SOURCE_RE =
+  /(?:^|\s)(?:x|y|pin|line|via|fromSide|toSide|fromAlong|toAlong)=|^\s*(?:strip|reports|author|version|description)\b/m;
+
+function parsePowermapEngine(source: string): ExtParseResult<PowerModel> {
+  if (!STUDIO_SOURCE_RE.test(source)) return parsePowermap(source);
+  const studio = parseMermaid(source);
+  if (!studio.ok || !studio.doc || !studio.model) {
+    return { ok: false, errors: studio.errors };
+  }
+  rememberStudioDoc(studio.model, studio.doc);
+  return { ok: true, value: studio.model, errors: [] };
+}
+
 export function renderPowermap(model: PowerModel, options: ExtRenderOptions): string {
+  const studio = studioDocOf(model);
+  if (studio && docUsesStudioLayout(studio)) {
+    return renderStudioSvg(studio, {
+      dark: Boolean(options.dark) || usesInvertedMono(model.mono, model.monoInvert, false),
+      mono: Boolean(model.mono),
+    });
+  }
   const themeDark = Boolean(options.dark) || usesInvertedMono(model.mono, model.monoInvert, false);
   const invertedMono = usesInvertedMono(model.mono, model.monoInvert, options.dark);
   const palette = getPalette(themeDark);
@@ -4095,6 +4165,6 @@ function drawCard(
 export const powermapEngine: ExtEngine<PowerModel> = {
   type: "powermap",
   aliases: ["powermap", "power-map", "power"],
-  parse: parsePowermap,
+  parse: parsePowermapEngine,
   render: renderPowermap,
 };
