@@ -13,6 +13,72 @@ export function clampImageSide(value: number): number {
   return Math.min(MAX_IMAGE_SIDE, Math.max(MIN_IMAGE_SIDE, Math.round(value)));
 }
 
+export type SizeAxis = "width" | "height";
+
+function positiveSide(value: number, fallback: number): number {
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * Вписывает прямоугольник в 64…4096 одним множителем.
+ * Если обе границы сразу не выполняются, приоритет у потолка:
+ * короткая сторона может оказаться ниже 64.
+ * Тот же расчёт, что `fitImageSize` в PowerMapper.
+ */
+export function fitImageSize(width: number, height: number): ImageSize {
+  let nextWidth = positiveSide(width, MIN_IMAGE_SIDE);
+  let nextHeight = positiveSide(height, MIN_IMAGE_SIDE);
+
+  const shrinkToMax = (): void => {
+    const maxSide = Math.max(nextWidth, nextHeight);
+    if (maxSide > MAX_IMAGE_SIDE) {
+      const factor = MAX_IMAGE_SIDE / maxSide;
+      nextWidth *= factor;
+      nextHeight *= factor;
+    }
+  };
+  const growToMin = (): void => {
+    const minSide = Math.min(nextWidth, nextHeight);
+    if (minSide < MIN_IMAGE_SIDE) {
+      const factor = MIN_IMAGE_SIDE / minSide;
+      nextWidth *= factor;
+      nextHeight *= factor;
+    }
+  };
+
+  shrinkToMax();
+  growToMin();
+  shrinkToMax();
+
+  let roundedWidth = Math.round(nextWidth);
+  let roundedHeight = Math.round(nextHeight);
+  if (roundedWidth > MAX_IMAGE_SIDE || roundedHeight > MAX_IMAGE_SIDE) {
+    const factor = MAX_IMAGE_SIDE / Math.max(roundedWidth, roundedHeight);
+    roundedWidth = Math.round(roundedWidth * factor);
+    roundedHeight = Math.round(roundedHeight * factor);
+  }
+  return {
+    width: Math.max(1, roundedWidth),
+    height: Math.max(1, roundedHeight),
+  };
+}
+
+/**
+ * Одна заданная сторона. Вторая — `height / width` кадра.
+ * `heightOverWidth` = 2 означает кадр вдвое выше, чем шире.
+ */
+export function sizeFromSide(
+  axis: SizeAxis,
+  value: number,
+  heightOverWidth: number,
+): ImageSize {
+  const aspect = positiveSide(heightOverWidth, 1);
+  const requested = positiveSide(value, MIN_IMAGE_SIDE);
+  const width = axis === "width" ? requested : requested / aspect;
+  const height = axis === "height" ? requested : requested * aspect;
+  return fitImageSize(width, height);
+}
+
 export function parseViewBoxSize(viewBox: string | null): { width: number; height: number } | null {
   if (!viewBox) {
     return null;
@@ -120,6 +186,19 @@ export function parseSvgSize(svg: string): { width: number; height: number } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(svg, "image/svg+xml");
   const root = doc.documentElement;
+  if (root.tagName.toLowerCase() !== "svg") {
+    return { width: FALLBACK_IMAGE_WIDTH, height: FALLBACK_IMAGE_HEIGHT };
+  }
+
+  const width = parsePositiveLength(root.getAttribute("width"));
+  const height = parsePositiveLength(root.getAttribute("height"));
+  // Два пиксельных размера — это CSS-кадр. viewBox может быть вдвое меньше.
+  if (width !== null && height !== null) {
+    return {
+      width: wholeImagePixels(width, FALLBACK_IMAGE_WIDTH),
+      height: wholeImagePixels(height, FALLBACK_IMAGE_HEIGHT),
+    };
+  }
 
   const viewBoxSize = parseViewBoxSize(root.getAttribute("viewBox"));
   if (viewBoxSize) {
@@ -129,12 +208,9 @@ export function parseSvgSize(svg: string): { width: number; height: number } {
     };
   }
 
-  const width = Number.parseFloat(root.getAttribute("width") ?? "");
-  const height = Number.parseFloat(root.getAttribute("height") ?? "");
-
   return {
-    width: wholeImagePixels(width, FALLBACK_IMAGE_WIDTH),
-    height: wholeImagePixels(height, FALLBACK_IMAGE_HEIGHT),
+    width: wholeImagePixels(width ?? Number.NaN, FALLBACK_IMAGE_WIDTH),
+    height: wholeImagePixels(height ?? Number.NaN, FALLBACK_IMAGE_HEIGHT),
   };
 }
 
@@ -150,8 +226,8 @@ export function applySvgSize(svg: string, size: ImageSize): string {
     return svg;
   }
 
-  const width = clampImageSide(size.width);
-  const height = clampImageSide(size.height);
+  const width = Math.max(1, Math.round(positiveSide(size.width, MIN_IMAGE_SIDE)));
+  const height = Math.max(1, Math.round(positiveSide(size.height, MIN_IMAGE_SIDE)));
 
   root.setAttribute("width", String(width));
   root.setAttribute("height", String(height));

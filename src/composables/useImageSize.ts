@@ -1,31 +1,44 @@
 import { computed, ref, watch, type Ref } from "vue";
 import {
-  MAX_IMAGE_SIDE,
-  MIN_IMAGE_SIDE,
   applyPreviewBackground,
   applySvgAccessibility,
   applySvgSize,
-  parseSvgSize,
+  parseSvgCssSize,
+  sizeFromSide,
   type ImageSize,
+  type SizeAxis,
 } from "@/utils/export";
 
 export const STORAGE_KEY_IMAGE_SIZE = "code2graph-image-size";
 
-/** `null` — «натуральный» размер SVG, заданный рендером. */
-export type ImageSizeOverride = ImageSize | null;
-
-function clampSide(value: number): number {
-  if (!Number.isFinite(value)) return MIN_IMAGE_SIDE;
-  return Math.min(MAX_IMAGE_SIDE, Math.max(MIN_IMAGE_SIDE, Math.round(value)));
+/** Пин одной стороны. Вторая каждый раз считается из CSS-кадра SVG. */
+export interface SizePin {
+  axis: SizeAxis;
+  value: number;
 }
 
-function readStoredSize(): ImageSizeOverride {
+/** `null` — натуральный CSS-кадр SVG, без ручного пина. */
+export type ImageSizeOverride = ImageSize | null;
+
+const NATURAL_FALLBACK: ImageSize = { width: 800, height: 600 };
+
+function readStoredPin(): SizePin | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_IMAGE_SIZE);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ImageSize>;
-    if (typeof parsed.width !== "number" || typeof parsed.height !== "number") return null;
-    return { width: clampSide(parsed.width), height: clampSide(parsed.height) };
+    const parsed = JSON.parse(raw) as Partial<SizePin & ImageSize>;
+    if (
+      (parsed.axis === "width" || parsed.axis === "height") &&
+      typeof parsed.value === "number" &&
+      parsed.value > 0
+    ) {
+      return { axis: parsed.axis, value: parsed.value };
+    }
+    // Старый формат хранил обе стороны по отдельности. Берём ширину.
+    if (typeof parsed.width === "number" && parsed.width > 0) {
+      return { axis: "width", value: parsed.width };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -41,9 +54,8 @@ export interface ImageA11yOptions {
 
 /**
  * Размер генерируемого изображения.
- * Хранит «ручной» размер (или null — натуральный) и отдаёт SVG,
- * растянутый до этого размера. Пропорции не навязываются: пользователь
- * задаёт и ширину, и высоту явно.
+ * Ручной режим хранит пин одной оси. Вторая сторона считается из натурального
+ * CSS-кадра текущего SVG и вместе с первой умещается в 64…4096 одним множителем.
  *
  * @param svgMarkup исходный SVG
  * @param previewBackground текущий фон предпросмотра — им закрашиваются
@@ -54,17 +66,25 @@ export function useImageSize(
   previewBackground?: Ref<string>,
   a11y?: ImageA11yOptions,
 ) {
-  const override = ref<ImageSizeOverride>(readStoredSize());
+  const pin = ref<SizePin | null>(readStoredPin());
 
-  /** Натуральный размер текущего SVG — для кнопки «сбросить». */
+  /** Натуральный CSS-кадр текущего SVG — для кнопки «сбросить». */
   const naturalSize = computed<ImageSize>(() => {
-    if (!svgMarkup.value) return { width: 800, height: 600 };
-    return parseSvgSize(svgMarkup.value);
+    if (!svgMarkup.value) return { ...NATURAL_FALLBACK };
+    return parseSvgCssSize(svgMarkup.value, NATURAL_FALLBACK);
   });
 
-  const activeSize = computed<ImageSize>(() => override.value ?? naturalSize.value);
+  const aspect = computed(() => {
+    const frame = naturalSize.value;
+    return frame.width > 0 ? frame.height / frame.width : 1;
+  });
 
-  const isCustom = computed(() => override.value !== null);
+  const activeSize = computed<ImageSize>(() => {
+    if (!pin.value) return naturalSize.value;
+    return sizeFromSide(pin.value.axis, pin.value.value, aspect.value);
+  });
+
+  const isCustom = computed(() => pin.value !== null);
 
   const sizedMarkup = computed(() => {
     if (!svgMarkup.value) return svgMarkup.value;
@@ -81,35 +101,31 @@ export function useImageSize(
       description: a11y?.description?.value,
       fallbackTitle: a11y?.fallbackTitle?.value,
     }).svg;
-    if (!override.value) return accessible;
-    return applySvgSize(accessible, override.value);
+    if (!pin.value) return accessible;
+    return applySvgSize(accessible, activeSize.value);
   });
 
-  function setSize(width: number, height: number): void {
-    override.value = { width: clampSide(width), height: clampSide(height) };
-  }
-
-  /** Меняет только ширину, высоту пересчитывает по текущим пропорциям. */
   function setWidth(width: number): void {
-    const base = activeSize.value;
-    const ratio = base.width > 0 ? base.height / base.width : 1;
-    const next = clampSide(width);
-    setSize(next, clampSide(next * ratio));
+    if (!Number.isFinite(width) || width <= 0) return;
+    pin.value = { axis: "width", value: width };
   }
 
   function setHeight(height: number): void {
-    const base = activeSize.value;
-    const ratio = base.height > 0 ? base.width / base.height : 1;
-    const next = clampSide(height);
-    setSize(clampSide(next * ratio), next);
+    if (!Number.isFinite(height) || height <= 0) return;
+    pin.value = { axis: "height", value: height };
+  }
+
+  /** Пин ширины. Высота пересчитывается из кадра, а не берётся из аргумента. */
+  function setSize(width: number, _height: number): void {
+    setWidth(width);
   }
 
   function resetSize(): void {
-    override.value = null;
+    pin.value = null;
   }
 
   watch(
-    override,
+    pin,
     (value) => {
       try {
         if (value) {

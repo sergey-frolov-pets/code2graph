@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "العرض، بكسل",
   "toolbar.imageHeight": "الارتفاع، بكسل",
   "toolbar.imageSizeReset": "الحجم الطبيعي",
+  "toolbar.imageSizeHint": "يكفي العرض أو الارتفاع — يُعاد حساب الطرف الآخر.",
   "toolbar.exportPng": "تصدير PNG",
   "toolbar.copyPng": "نسخ PNG إلى الحافظة",
   "toolbar.copyPngDone": "تم نسخ PNG إلى الحافظة",

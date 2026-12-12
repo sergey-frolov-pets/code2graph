@@ -360,6 +360,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "Ширина, px",
   "toolbar.imageHeight": "Высота, px",
   "toolbar.imageSizeReset": "Натуральный размер",
+  "toolbar.imageSizeHint": "Достаточно ширины или высоты — вторая сторона пересчитается.",
   "toolbar.exportPng": "Экспорт PNG",
   "toolbar.copyPng": "Копировать PNG в буфер обмена",
   "toolbar.copyPngDone": "PNG скопирован в буфер обмена",

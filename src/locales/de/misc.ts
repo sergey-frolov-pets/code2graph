@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "Breite, px",
   "toolbar.imageHeight": "Höhe, px",
   "toolbar.imageSizeReset": "Natürliche Größe",
+  "toolbar.imageSizeHint": "Breite oder Höhe genügt — die andere Seite wird neu berechnet.",
   "toolbar.exportPng": "PNG exportieren",
   "toolbar.copyPng": "PNG in die Zwischenablage kopieren",
   "toolbar.copyPngDone": "PNG in die Zwischenablage kopiert",

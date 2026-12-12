@@ -145,6 +145,9 @@ function resetSize(): void {
           @change="onSizeInput('height', $event)"
         >
       </label>
+      <p class="preview-toolbar__size-hint">
+        {{ t("toolbar.imageSizeHint") }}
+      </p>
       <button
         type="button"
         class="preview-toolbar__size-reset"
@@ -212,6 +215,13 @@ function resetSize(): void {
   color: var(--text);
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
+}
+
+.preview-toolbar__size-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 .preview-toolbar__size-reset {

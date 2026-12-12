@@ -7,11 +7,14 @@ import * as d2Engine from "@/services/d2/d2-engine";
 import { renderWiremarkToSvg } from "@/services/wiremark/wiremark-engine";
 import {
   applyPreviewBackground,
+  applySvgSize,
+  fitImageSize,
   isTransparentBackground,
   normalizeSvgRootSize,
   parseSvgCssSize,
   parseSvgSize,
   sanitizeSvgForPreview,
+  sizeFromSide,
   withTransparentSvgBackground,
 } from "@/utils/export";
 import { renderDiagram } from "@/formats";
@@ -37,6 +40,56 @@ describe("parseSvgSize", () => {
         '<svg width="800.6" height="600.2" xmlns="http://www.w3.org/2000/svg"></svg>',
       ),
     ).toEqual({ width: 801, height: 600 });
+  });
+
+  it("uses pixel width and height instead of a smaller viewBox", () => {
+    expect(
+      parseSvgSize(
+        '<svg width="1600" height="1200" viewBox="0 0 800 600" xmlns="http://www.w3.org/2000/svg"></svg>',
+      ),
+    ).toEqual({ width: 1600, height: 1200 });
+  });
+});
+
+describe("sizeFromSide", () => {
+  it("keeps a 2:1 frame when one side is set", () => {
+    expect(sizeFromSide("width", 3000, 2)).toEqual({ width: 2048, height: 4096 });
+    expect(sizeFromSide("height", 3000, 2)).toEqual({ width: 1500, height: 3000 });
+  });
+
+  it("fits a 1200×800 frame into the ceiling with one scale", () => {
+    expect(sizeFromSide("width", 6000, 800 / 1200)).toEqual({
+      width: 4096,
+      height: Math.round((4096 * 800) / 1200),
+    });
+  });
+
+  it("lifts a tiny width on an 800×1200 frame without swapping the sides", () => {
+    expect(sizeFromSide("width", 10, 1200 / 800)).toEqual({ width: 64, height: 96 });
+  });
+
+  it("lifts a tiny width on a 1200×800 frame to 96×64", () => {
+    expect(sizeFromSide("width", 10, 800 / 1200)).toEqual({ width: 96, height: 64 });
+  });
+});
+
+describe("fitImageSize", () => {
+  it("keeps a square at the ceiling", () => {
+    expect(fitImageSize(8000, 8000)).toEqual({ width: 4096, height: 4096 });
+  });
+});
+
+describe("applySvgSize", () => {
+  it("writes both sides and leaves the viewBox alone", () => {
+    const svg = applySvgSize(
+      '<svg width="800" height="1600" viewBox="0 0 400 800" xmlns="http://www.w3.org/2000/svg"></svg>',
+      { width: 3000, height: 6000 },
+    );
+    const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+
+    expect(root.getAttribute("width")).toBe("3000");
+    expect(root.getAttribute("height")).toBe("6000");
+    expect(root.getAttribute("viewBox")).toBe("0 0 400 800");
   });
 });
 

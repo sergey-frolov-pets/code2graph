@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "幅、px",
   "toolbar.imageHeight": "高さ、px",
   "toolbar.imageSizeReset": "本来のサイズ",
+  "toolbar.imageSizeHint": "幅か高さのどちらかで十分です。もう一方は再計算されます。",
   "toolbar.exportPng": "PNG をエクスポート",
   "toolbar.copyPng": "PNG をクリップボードにコピー",
   "toolbar.copyPngDone": "PNG をクリップボードにコピーしました",

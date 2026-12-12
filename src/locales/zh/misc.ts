@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.imageWidth": "宽度，px",
   "toolbar.imageHeight": "高度，px",
   "toolbar.imageSizeReset": "原始尺寸",
+  "toolbar.imageSizeHint": "填写宽度或高度即可，另一边会自动重算。",
   "toolbar.exportPng": "导出 PNG",
   "toolbar.copyPng": "将 PNG 复制到剪贴板",
   "toolbar.copyPngDone": "PNG 已复制到剪贴板",

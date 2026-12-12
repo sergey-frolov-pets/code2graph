@@ -1,6 +1,6 @@
 import { isTransparentBackground } from "@/services/export/svg-background";
 import {
-  clampImageSide,
+  applySvgSize,
   parseSvgSize,
   type ImageSize,
 } from "@/services/export/svg-geometry";
@@ -38,10 +38,10 @@ export async function svgToPngBlob(
   size?: ImageSize,
 ): Promise<Blob> {
   const natural = parseSvgSize(svg);
-  const { width, height } = size
-    ? { width: clampImageSide(size.width), height: clampImageSide(size.height) }
-    : natural;
-  const image = await loadSvgDocumentImage(svg);
+  const width = size ? Math.max(1, Math.round(size.width)) : natural.width;
+  const height = size ? Math.max(1, Math.round(size.height)) : natural.height;
+  const prepared = applySvgSize(svg, { width, height });
+  const image = await loadSvgDocumentImage(prepared);
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(width);
   canvas.height = Math.ceil(height);
