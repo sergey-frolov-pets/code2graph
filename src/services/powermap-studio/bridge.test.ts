@@ -89,6 +89,19 @@ ceo -> cfo line=elbow via=140,40;140,160 fromSide=right toSide=top
     expect(svg.startsWith("<svg")).toBe(true);
     expect(svg).toContain("Анна");
   });
+
+  it("ставит подпись связи в labelAt, как раскладка PowerMapper", () => {
+    const source = `powermap
+ceo [Анна] x=40 y=40
+cfo [Илья] x=240 y=160
+ceo -supporter-> cfo label=сделки labelAt=180,90
+`;
+    const parsed = parseMermaid(source);
+    expect(parsed.ok, parsed.errors[0]?.message).toBe(true);
+    expect(parsed.doc!.relations[0]!.labelAt).toEqual({ x: 180, y: 90 });
+    const svg = powermapEngine.render(powermapEngine.parse(source).value!, {});
+    expect(svg).toMatch(/<text class="edge-label"[^>]*x="180"[^>]*y="90"[^>]*>сделки<\/text>/);
+  });
 });
 
 describe("эталон PowerMapper", () => {

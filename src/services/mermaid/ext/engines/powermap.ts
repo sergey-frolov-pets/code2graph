@@ -9,7 +9,6 @@ import {
   hasLabelBreak,
   labelLineCount,
   labelLineStep,
-  measureLabelWidth,
   measureText,
   monoFlagsFromMode,
   monoGray,
@@ -29,6 +28,7 @@ import {
   renderStudioSvg,
   studioDocOf,
 } from "@/services/powermap-studio/bridge";
+import { textWidth } from "@/services/powermap-studio/layout/text";
 import { isColor } from "./waterfall/directive-parsers";
 import {
   AVATAR_DEFAULT_PX,
@@ -1526,6 +1526,12 @@ const EDGE_LABEL_CARD_PAD = 6;
 /** Минимальный зазор между параллельными штрихами, иначе они читаются как одна линия. */
 const TRACK_CLEAR = 12;
 
+/** Ширина подписи связи той же таблицей, что `textWidth` в PowerMapper. */
+function edgeLabelTextWidth(label: string): number {
+  if (!hasLabelBreak(label)) return textWidth(label, EDGE_LABEL_FONT);
+  return Math.max(0, ...splitLabelLines(label).map((line) => textWidth(line, EDGE_LABEL_FONT)));
+}
+
 function personDepths(model: PowerModel): Map<string, number> {
   const children = new Map<string, string[]>();
   for (const edge of model.reports) {
@@ -1653,7 +1659,7 @@ function spreadLabeledSpans(drafts: readonly InfluenceDraft[], offsetX: number):
   };
   for (const draft of drafts) {
     if (!draft.label) continue;
-    const need = measureLabelWidth(draft.label, EDGE_LABEL_FONT) + 100;
+    const need = edgeLabelTextWidth(draft.label) + 100;
     for (let step = 0; step < 48 && Math.abs(draft.x2 - draft.x1) < need; step += 1) {
       const sign = draft.x2 >= draft.x1 ? 1 : -1;
       const movedTo = push(
@@ -2476,7 +2482,7 @@ function placeEdgeLabel(
   frames: readonly CardBox[] = [],
 ): RoutePoint {
   const lineCount = labelLineCount(text);
-  const width = measureLabelWidth(text, EDGE_LABEL_FONT) + 10;
+  const width = edgeLabelTextWidth(text) + 10;
   const hosts: { xMin: number; xMax: number; lineY: number }[] = [];
   for (let index = 0; index < points.length - 1; index += 1) {
     const a = points[index];
@@ -2842,7 +2848,7 @@ function routeInfluences(
       : labelAnchor(route.points);
     if (route.label) {
       const lineCount = labelLineCount(route.label);
-      const width = measureLabelWidth(route.label, EDGE_LABEL_FONT) + 10;
+      const width = edgeLabelTextWidth(route.label) + 10;
       const plate = edgeLabelPlate(labelAt.y, lineCount);
       takenPlates.push({
         left: labelAt.x - width / 2,
@@ -2956,7 +2962,7 @@ function assignSidePorts(
       .map((card) => cardBox(card, offsetX, offsetY));
     const sourceX = fromOnLeft ? fromBox.right : fromBox.left;
     const targetX = fromOnLeft ? toBox.left : toBox.right;
-    const labelSpan = draft.label ? measureLabelWidth(draft.label, EDGE_LABEL_FONT) + 24 : 0;
+    const labelSpan = draft.label ? edgeLabelTextWidth(draft.label) + 24 : 0;
     const overlapTop = Math.max(fromBox.top, toBox.top) + 12;
     const overlapBottom = Math.min(fromBox.bottom, toBox.bottom) - 12;
     const direct: number[] = [];
@@ -3296,7 +3302,7 @@ function counterpartLines(raw: string, maxWidth: number): string[] {
       const sep = index > 0 ? group[index - 1].sep || "," : "";
       const piece = sep ? `${sep} ${item.text}` : item.text;
       const candidate = line + piece;
-      if (!line || measureText(candidate, TITLE_FONT) <= limit) {
+      if (!line || textWidth(candidate, TITLE_FONT) <= limit) {
         line = candidate;
         continue;
       }
@@ -3332,10 +3338,16 @@ function cardBase(person: PowerPerson, framePx: number): CardBase {
   const names = counterpartNames(person.counterpart);
   const counterW =
     (names.length > 0
-      ? names.reduce((max, name) => Math.max(max, measureText(name, TITLE_FONT)), 0)
-      : measureText("-", TITLE_FONT)) +
+      ? names.reduce((max, name) => Math.max(max, textWidth(name, TITLE_FONT)), 0)
+      : textWidth("-", TITLE_FONT)) +
     COUNTER_PAD * 2;
-  const textW = Math.max(measureText(person.name, NAME_FONT), ...titleLines.map((line) => measureText(line, TITLE_FONT)), counterW, 4 * 22);
+  const textW = Math.max(
+    // Та же оценка, что fullBase в PowerMapper (layout/text.ts).
+    textWidth(person.name, NAME_FONT),
+    ...titleLines.map((line) => textWidth(line, TITLE_FONT)),
+    counterW,
+    4 * 22,
+  );
   const width = Math.max(CARD_MIN_WIDTH, textW + CARD_PAD_X * 2, slot + CARD_PAD_X * 2);
   let height = CARD_PAD_Y;
   if (slot > 0) height += slot + CARD_GAP;
@@ -3712,9 +3724,9 @@ function drawComms(
   });
 }
 
-/** Директивы, которые понимает только рендер PowerMapper. */
+/** Директивы раскладки PowerMapper: позиции, трасса и сдвинутая подпись. */
 const STUDIO_SOURCE_RE =
-  /(?:^|\s)(?:x|y|pin|line|via|fromSide|toSide|fromAlong|toAlong)=|^\s*(?:strip|reports|author|version|description)\b/m;
+  /(?:^|\s)(?:x|y|pin|line|via|fromSide|toSide|fromAlong|toAlong|labelAt)=|^\s*(?:strip|reports|author|version|description)\b/m;
 
 function parsePowermapEngine(source: string): ExtParseResult<PowerModel> {
   if (!STUDIO_SOURCE_RE.test(source)) return parsePowermap(source);
@@ -3937,7 +3949,7 @@ export function renderPowermap(model: PowerModel, options: ExtRenderOptions): st
     if (!route.label) return;
     const lineCount = labelLineCount(route.label);
     const step = labelLineStep(EDGE_LABEL_FONT);
-    const plateWidth = measureLabelWidth(route.label, EDGE_LABEL_FONT) + 10;
+    const plateWidth = edgeLabelTextWidth(route.label) + 10;
     // Однострочная плашка — ровно прежняя высота (14), golden не меняется.
     // Многострочная растёт на шаг строки за каждую дополнительную строку.
     const plateHeight = EDGE_LABEL_BAND + Math.max(0, lineCount - 1) * step;
