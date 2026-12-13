@@ -408,6 +408,7 @@ export const siteMessages = {
   "site.mcp.pointLanguages": "与编辑器和向导相同的六种语言。",
   "site.mcp.openPage": "如何连接 MCP",
   "site.mcp.pageTitle": "Code2Graph MCP",
+  "site.mcp.skillLink": "Agent skill file (EN): /agent-skill.md",
   "site.mcp.howTitle": "工作原理",
   "site.mcp.step1": "智能体通过 GET /prompts 获取现成的提示词。",
   "site.mcp.step2": "智能体根据该提示词生成图表源代码。",

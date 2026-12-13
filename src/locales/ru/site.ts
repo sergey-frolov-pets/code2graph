@@ -419,6 +419,7 @@ export const siteMessages = {
   "site.mcp.pointLanguages": "Те же шесть языков, что в редакторе и в мастере.",
   "site.mcp.openPage": "Как подключить MCP",
   "site.mcp.pageTitle": "Code2Graph MCP",
+  "site.mcp.skillLink": "Agent skill file (EN): /agent-skill.md",
   "site.mcp.howTitle": "Как это работает",
   "site.mcp.step1": "Агент берёт готовый промт под свой запрос через GET /prompts.",
   "site.mcp.step2": "По этому промту агент генерирует исходный код диаграммы.",

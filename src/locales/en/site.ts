@@ -418,6 +418,7 @@ export const siteMessages = {
   "site.mcp.pointLanguages": "The same six languages as the editor and the wizard.",
   "site.mcp.openPage": "How to connect MCP",
   "site.mcp.pageTitle": "Code2Graph MCP",
+  "site.mcp.skillLink": "Agent skill file (EN): /agent-skill.md",
   "site.mcp.howTitle": "How agents use it",
   "site.mcp.step1": "The agent fetches a ready-made prompt for its request from GET /prompts.",
   "site.mcp.step2": "Using that prompt, the agent generates the diagram source code.",

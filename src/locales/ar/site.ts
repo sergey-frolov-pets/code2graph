@@ -408,6 +408,7 @@ export const siteMessages = {
   "site.mcp.pointLanguages": "اللغات الست نفسها كما في المحرر والمعالج.",
   "site.mcp.openPage": "كيفية الاتصال بـ MCP",
   "site.mcp.pageTitle": "Code2Graph MCP",
+  "site.mcp.skillLink": "Agent skill file (EN): /agent-skill.md",
   "site.mcp.howTitle": "كيف يعمل",
   "site.mcp.step1": "يجلب الوكيل نصًا إرشاديًا جاهزًا عبر GET /prompts.",
   "site.mcp.step2": "باستخدام ذلك النص، يولّد الوكيل كود المخطط.",

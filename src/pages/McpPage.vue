@@ -4,6 +4,8 @@ import SiteHeader from "@/components/site/SiteHeader.vue";
 import { useAppRouter } from "@/composables/useAppRouter";
 import { useLocale } from "@/composables/useLocale";
 
+const SKILL_URL = "/agent-skill.md";
+
 const PROMPTS_EXAMPLE = `# 1. Agent fetches a ready prompt by request
 curl "https://www.code2graph.example/prompts/mermaid?request=sequence%20auth" \
   -H "Authorization: Bearer $AGENT_API_TOKEN"
@@ -75,6 +77,14 @@ const { navigateTo } = useAppRouter();
         </ul>
         <p class="mcp-note">
           {{ t("site.mcp.staticNote") }}
+        </p>
+        <p>
+          <a
+            class="mcp-skill-link"
+            :href="SKILL_URL"
+            target="_blank"
+            rel="noopener"
+          >{{ t("site.mcp.skillLink") }}</a>
         </p>
       </section>
 
@@ -154,5 +164,9 @@ const { navigateTo } = useAppRouter();
 
 .mcp-config code {
   color: inherit;
+}
+
+.mcp-skill-link {
+  color: var(--accent);
 }
 </style>

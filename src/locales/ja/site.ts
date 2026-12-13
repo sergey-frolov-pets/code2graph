@@ -408,6 +408,7 @@ export const siteMessages = {
   "site.mcp.pointLanguages": "エディタとウィザードと同じ 6 つの言語です。",
   "site.mcp.openPage": "MCP の接続方法",
   "site.mcp.pageTitle": "Code2Graph MCP",
+  "site.mcp.skillLink": "Agent skill file (EN): /agent-skill.md",
   "site.mcp.howTitle": "仕組み",
   "site.mcp.step1": "エージェントは GET /prompts で既成のプロンプトを取得します。",
   "site.mcp.step2": "そのプロンプトに基づき、エージェントが図のソースコードを生成します。",

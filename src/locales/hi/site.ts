@@ -408,6 +408,7 @@ export const siteMessages = {
   "site.mcp.pointLanguages": "वही छह भाषाएँ जो संपादक और विज़ार्ड में हैं।",
   "site.mcp.openPage": "MCP कैसे जोड़ें",
   "site.mcp.pageTitle": "Code2Graph MCP",
+  "site.mcp.skillLink": "Agent skill file (EN): /agent-skill.md",
   "site.mcp.howTitle": "यह कैसे काम करता है",
   "site.mcp.step1": "एजेंट GET /prompts से तैयार प्रॉम्प्ट लेता है।",
   "site.mcp.step2": "उस प्रॉम्प्ट से एजेंट डायग्राम का सोर्स कोड बनाता है।",
