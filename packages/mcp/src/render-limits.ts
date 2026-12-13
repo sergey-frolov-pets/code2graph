@@ -16,6 +16,8 @@ export const PREVIEW_BACKGROUND = "#ffffff";
 
 export const PNG_MIME_TYPE = "image/png";
 
+export const SVG_MIME_TYPE = "image/svg+xml";
+
 export const JPEG_MIME_TYPE = "image/jpeg";
 
 export const DEFAULT_KROKI_URL = "https://kroki.io";

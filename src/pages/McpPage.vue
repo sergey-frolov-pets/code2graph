@@ -1,29 +1,21 @@
 <script setup lang="ts">
 import SiteFooter from "@/components/site/SiteFooter.vue";
-import McpConnectionTag from "@/components/site/McpConnectionTag.vue";
-import McpHandlesShowcase from "@/components/site/McpHandlesShowcase.vue";
-import McpResultPreview from "@/components/site/McpResultPreview.vue";
 import SiteHeader from "@/components/site/SiteHeader.vue";
 import { useAppRouter } from "@/composables/useAppRouter";
 import { useLocale } from "@/composables/useLocale";
-import { APP_LINKS } from "@/constants";
 
-const MCP_CONFIG = `{
-  "mcpServers": {
-    "code2graph": {
-      "command": "node",
-      "args": ["/ABS/PATH/code2graph/packages/mcp/bin/code2graph-mcp.js"],
-      "env": {
-        "CODE2GRAPH_API_URL": "https://www.code2graph.ru",
-        "CODE2GRAPH_API_TOKEN": "same-value-as-AGENT_API_TOKEN"
-      }
-    }
-  }
-}`;
+const PROMPTS_EXAMPLE = `# 1. Agent fetches a ready prompt by request
+curl "https://www.code2graph.example/prompts/mermaid?request=sequence%20auth" \
+  -H "Authorization: Bearer $AGENT_API_TOKEN"
+
+# 2. Agent generates diagram code using that prompt
+#    (its own system prompt + page from the response)
+
+# 3. Finished code renders to SVG/PNG without an LLM
+curl "https://www.code2graph.example/render/mermaid/<urlencoded-source>.svg?token=$TOKEN"`;
 
 const { t } = useLocale();
 const { navigateTo } = useAppRouter();
-const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
 </script>
 
 <template>
@@ -41,41 +33,21 @@ const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
 
       <h1 class="mcp-title">
         {{ t("site.mcp.pageTitle") }}
-        <McpConnectionTag />
       </h1>
       <p class="mcp-lead">
         {{ t("site.mcp.summary") }}
       </p>
-      <McpResultPreview />
 
-      <McpHandlesShowcase />
-
-      <section aria-labelledby="mcp-tools-title">
-        <h2 id="mcp-tools-title">
-          {{ t("site.mcp.toolsTitle") }}
+      <section aria-labelledby="mcp-how-title">
+        <h2 id="mcp-how-title">
+          {{ t("site.mcp.howTitle") }}
         </h2>
-        <ul>
-          <li>
-            <code>list_diagram_formats</code>
-            — {{ t("site.mcp.toolList") }}
-          </li>
-          <li>
-            <code>plan_diagram</code>
-            — {{ t("site.mcp.toolPlan") }}
-          </li>
-          <li>
-            <code>generate_diagram</code>
-            — {{ t("site.mcp.toolGenerate") }}
-          </li>
-          <li>
-            <code>list_capabilities</code>
-            — {{ t("site.mcp.toolCapabilities") }}
-          </li>
-          <li>
-            <code>get_syntax</code>
-            — {{ t("site.mcp.toolSyntax") }}
-          </li>
-        </ul>
+        <ol class="mcp-steps">
+          <li>{{ t("site.mcp.step1") }}</li>
+          <li>{{ t("site.mcp.step2") }}</li>
+          <li>{{ t("site.mcp.step3") }}</li>
+        </ol>
+        <pre class="mcp-config"><code>{{ PROMPTS_EXAMPLE }}</code></pre>
       </section>
 
       <section aria-labelledby="mcp-catalog-title">
@@ -85,30 +57,21 @@ const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
         <p>{{ t("site.mcp.catalogText") }}</p>
       </section>
 
-      <section aria-labelledby="mcp-connect-title">
-        <h2 id="mcp-connect-title">
-          {{ t("site.mcp.connectTitle") }}
-        </h2>
-        <p>{{ t("site.mcp.connectText") }}</p>
-        <pre class="mcp-config"><code>{{ MCP_CONFIG }}</code></pre>
-        <p>
-          <a
-            :href="sourceUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-          >{{ t("site.mcp.source") }}</a>
-        </p>
-      </section>
-
       <section aria-labelledby="mcp-api-title">
         <h2 id="mcp-api-title">
           {{ t("site.mcp.apiTitle") }}
         </h2>
         <p>{{ t("site.mcp.apiText") }}</p>
         <ul>
-          <li><code>GET /api/agent/formats</code> — {{ t("site.mcp.apiFormats") }}</li>
-          <li><code>POST /api/agent/diagrams/plan</code> — {{ t("site.mcp.apiPlan") }}</li>
-          <li><code>POST /api/agent/diagrams/scaffold</code> — {{ t("site.mcp.apiScaffold") }}</li>
+          <li>
+            <code>GET /prompts</code> — {{ t("site.mcp.apiPromptsIndex") }}
+          </li>
+          <li>
+            <code>GET /prompts/&#123;lang&#125;?request=&#8230;</code> — {{ t("site.mcp.apiPromptsResolve") }}
+          </li>
+          <li>
+            <code>GET /render/&#123;lang&#125;/&#123;source&#125;.&#123;ext&#125;</code> — {{ t("site.mcp.apiRender") }}
+          </li>
         </ul>
         <p class="mcp-note">
           {{ t("site.mcp.staticNote") }}
@@ -141,16 +104,9 @@ const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
   justify-self: start;
 }
 
-.mcp-main h1 {
+.mcp-title {
   margin: 0;
   font-size: clamp(1.8rem, 4vw, 2.4rem);
-}
-
-.mcp-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
 }
 
 .mcp-lead,
@@ -166,6 +122,13 @@ const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
   font-size: 1rem;
 }
 
+.mcp-steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 8px;
+}
+
 .mcp-main ul {
   margin: 0;
   padding-left: 1.2rem;
@@ -173,7 +136,6 @@ const sourceUrl = `${APP_LINKS.github}/tree/main/packages/mcp`;
   gap: 8px;
 }
 
-.mcp-main a,
 .mcp-main code {
   color: var(--accent);
 }

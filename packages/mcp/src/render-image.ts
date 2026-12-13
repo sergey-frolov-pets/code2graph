@@ -15,6 +15,7 @@ import {
   PNG_MIME_TYPE,
   PNG_SIGNATURE,
   RENDER_TIMEOUT_MS,
+  SVG_MIME_TYPE,
 } from "./render-limits.js";
 import { renderWiremarkSvg } from "./wiremark-svg.js";
 
@@ -23,9 +24,26 @@ const KROKI_PNG_TYPES = {
   structurizr: "structurizr",
 } as const;
 
+const KROKI_SVG_TYPES = {
+  d2: "d2",
+  plantuml: "plantuml",
+  structurizr: "structurizr",
+  mermaid: "mermaid",
+} as const;
+
+const SVG_SIGNATURE_RE = /<svg[\s>]/;
+
 export interface DiagramImage {
-  mimeType: typeof PNG_MIME_TYPE | typeof JPEG_MIME_TYPE;
+  mimeType: typeof PNG_MIME_TYPE | typeof JPEG_MIME_TYPE | typeof SVG_MIME_TYPE;
   base64: string;
+}
+
+/** Diagram source may also be delivered as raw SVG (server GET endpoint). */
+export type DiagramImageFormat = "png" | "svg";
+
+export interface RenderOptions {
+  /** Defaults to "png" so existing callers keep current behaviour. */
+  imageFormat?: DiagramImageFormat;
 }
 
 export interface RenderDependencies {
@@ -108,6 +126,13 @@ function toBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64");
 }
 
+function svgImage(svg: string): DiagramImage {
+  if (!SVG_SIGNATURE_RE.test(svg)) {
+    throw new DiagramImageError("Renderer did not return an SVG image");
+  }
+  return { mimeType: SVG_MIME_TYPE, base64: toBase64(Buffer.from(svg, "utf8")) };
+}
+
 function pngImage(bytes: Uint8Array): DiagramImage {
   if (!startsWith(bytes, PNG_SIGNATURE)) {
     throw new DiagramImageError("Renderer did not return a PNG image");
@@ -176,18 +201,38 @@ async function renderMermaid(
   throw new DiagramImageError("mermaid.ink did not return an image");
 }
 
+async function renderKrokiSvg(
+  deps: RenderDependencies,
+  diagramType: string,
+  source: string,
+): Promise<DiagramImage> {
+  const { bytes } = await requestBytes(
+    deps,
+    `${deps.krokiUrl}/${diagramType}/svg`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+      body: source,
+    },
+  );
+  return svgImage(new TextDecoder().decode(bytes));
+}
+
 function renderLocalSvg(
   svg: string,
   deps: RenderDependencies,
+  imageFormat: DiagramImageFormat,
 ): DiagramImage {
-  return pngImage(deps.rasterizeSvg(svg));
+  return imageFormat === "svg" ? svgImage(svg) : pngImage(deps.rasterizeSvg(svg));
 }
 
 export async function renderDiagramImage(
   format: string,
   source: string,
   deps: RenderDependencies = createDefaultRenderDependencies(),
+  options: RenderOptions = {},
 ): Promise<DiagramImage> {
+  const imageFormat = options.imageFormat ?? "png";
   const trimmed = source.trim();
   if (!trimmed) {
     throw new DiagramImageError("Diagram source is empty");
@@ -196,15 +241,23 @@ export async function renderDiagramImage(
   switch (format) {
     case "plantuml":
     case "structurizr":
-      return renderKrokiPng(deps, KROKI_PNG_TYPES[format], trimmed);
+      return imageFormat === "svg"
+        ? renderKrokiSvg(deps, KROKI_PNG_TYPES[format], trimmed)
+        : renderKrokiPng(deps, KROKI_PNG_TYPES[format], trimmed);
     case "d2":
+      if (imageFormat === "svg") {
+        return renderKrokiSvg(deps, "d2", trimmed);
+      }
       return renderKrokiSvgPng(deps, "d2", trimmed);
     case "mermaid":
+      if (imageFormat === "svg") {
+        return renderKrokiSvg(deps, KROKI_SVG_TYPES.mermaid, trimmed);
+      }
       return renderMermaid(deps, trimmed);
     case "graphml":
-      return renderLocalSvg(deps.renderGraphmlSvg(trimmed), deps);
+      return renderLocalSvg(deps.renderGraphmlSvg(trimmed), deps, imageFormat);
     case "wiremark":
-      return renderLocalSvg(deps.renderWiremarkSvg(trimmed), deps);
+      return renderLocalSvg(deps.renderWiremarkSvg(trimmed), deps, imageFormat);
     default:
       throw new DiagramImageError(`No image renderer for ${format}`);
   }
