@@ -92,6 +92,20 @@ ceo -> cfo line=elbow via=140,40;140,160 fromSide=right toSide=top
     expect(svg).toContain("Анна");
   });
 
+  it("карточки сцены с x/y и pin=0 остаются на своих местах", () => {
+    const source = `powermap
+ceo [Анна] x=80 y=10
+cfo [Илья] x=80 y=220 pin=0
+ceo -> cfo fromSide=bottom fromAlong=40
+`;
+    const parsed = powermapEngine.parse(source);
+    expect(parsed.ok, parsed.errors[0]?.message).toBe(true);
+    const svg = powermapEngine.render(parsed.value!, {});
+    expect(svg).toContain("translate(80 10)");
+    expect(svg).toContain("translate(80 220)");
+    expect(svg).toContain('data-theme="light"');
+  });
+
   it("ставит подпись связи в labelAt, как раскладка PowerMapper", () => {
     const source = `powermap
 ceo [Анна] x=40 y=40
