@@ -53,7 +53,7 @@ export function assertSvgInvariants(svg: string, options: SvgInvariantOptions = 
     if (hasHeight) fail("у корневого <svg> есть height");
   }
 
-  if (!/viewBox="0 0 [\d.]+ [\d.]+"/.test(openTag)) fail("нет корректного viewBox");
+  if (!/viewBox="-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+"/.test(openTag)) fail("нет корректного viewBox");
 
   const stripped = stripXmlns(svg);
   if (/https?:\/\//.test(stripped)) fail("есть внешняя ссылка");

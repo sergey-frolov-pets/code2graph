@@ -1485,3 +1485,76 @@ team corp/field [Подразделения]
     expect(parsed.errors[0]?.message).toContain("неизвестный id");
   });
 });
+
+describe("powermap: ручные позиции", () => {
+  const pinnedSource = `powermap
+A [Анна|Директор] role=D x=120 y=40
+B [Борис|Финансы] role=A x=640.5 y=980 pin=1
+C [Вера|Продажи] role=U
+A -> B
+A -> C`;
+
+  it("читает x/y/pin и оставляет остальных на авто-раскладке", () => {
+    const model = modelOf(pinnedSource);
+    expect(model.positions).toEqual({
+      A: { x: 120, y: 40, pinned: true },
+      B: { x: 640.5, y: 980, pinned: true },
+    });
+    expect(model.people.map((person) => person.id)).toEqual(["A", "B", "C"]);
+  });
+
+  it("pin=0 сохраняется как «не закреплено»", () => {
+    const model = modelOf(`powermap
+A [Анна] x=10 y=20 pin=0
+B [Борис]
+A -> B`);
+    expect(model.positions?.A).toEqual({ x: 10, y: 20, pinned: false });
+  });
+
+  it("x без y — ошибка с понятным текстом", () => {
+    const parsed = powermapEngine.parse("powermap\nA [Анна] x=10\nB [Борис]\nA -> B");
+    expect(parsed.ok).toBe(false);
+    expect(parsed.errors[0]?.message).toContain("нужны x и y вместе");
+  });
+
+  it("нечисловая координата не проходит", () => {
+    const parsed = powermapEngine.parse("powermap\nA [Анна] x=abc y=10\nB [Борис]\nA -> B");
+    expect(parsed.ok).toBe(false);
+    expect(parsed.errors[0]?.message).toMatch(/координата x: ожидается число/);
+  });
+
+  it("текст без координат не получает позиций", () => {
+    const model = modelOf("powermap\nA [Анна]\nB [Борис]\nA -> B");
+    expect("positions" in model).toBe(false);
+  });
+
+  it("закреплённая карточка растягивает полотно, а не сбрасывается", () => {
+    const base = `powermap
+A [Анна|Директор] role=D
+B [Борис|Финансы] role=A
+A -> B`;
+    const plain = powermapEngine.render(modelOf(base), {});
+    const pinned = powermapEngine.render(
+      modelOf(base.replace("B [Борис|Финансы] role=A", "B [Борис|Финансы] role=A x=340 y=900")),
+      {},
+    );
+    const heightOf = (svg: string): number => Number(/<svg[^>]*\bheight="([\d.]+)"/.exec(svg)?.[1]);
+    const widthOf = (svg: string): number => Number(/<svg[^>]*\bwidth="([\d.]+)"/.exec(svg)?.[1]);
+    expect(heightOf(pinned)).toBeGreaterThan(heightOf(plain) + 600);
+    assertSvgInvariants(pinned, { expectSize: { width: widthOf(pinned), height: heightOf(pinned) } });
+  });
+
+  it("рамка команды считается по закреплённым точкам", () => {
+    const source = `powermap
+team one [Одна] padding=14
+A [Анна] team=one x=900 y=400
+B [Борис] team=one
+A -> B`;
+    const svg = powermapEngine.render(modelOf(source), {});
+    const width = Number(/<svg[^>]*\bwidth="([\d.]+)"/.exec(svg)?.[1]);
+    const height = Number(/<svg[^>]*\bheight="([\d.]+)"/.exec(svg)?.[1]);
+    expect(width).toBeGreaterThan(900);
+    expect(height).toBeGreaterThan(400);
+    assertSvgInvariants(svg, { expectSize: { width, height } });
+  });
+});
