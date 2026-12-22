@@ -36,6 +36,14 @@ const SVG_SIGNATURE_RE = /<svg[\s>]/;
 export interface DiagramImage {
   mimeType: typeof PNG_MIME_TYPE | typeof JPEG_MIME_TYPE | typeof SVG_MIME_TYPE;
   base64: string;
+  /** Optional vector original, attached best-effort alongside a raster preview. */
+  svg?: DiagramSvg;
+}
+
+/** Vector original returned together with a raster preview for download/edit. */
+export interface DiagramSvg {
+  mimeType: typeof SVG_MIME_TYPE;
+  base64: string;
 }
 
 /** Diagram source may also be delivered as raw SVG (server GET endpoint). */
@@ -154,7 +162,9 @@ async function renderKrokiPng(
       body: source,
     },
   );
-  return pngImage(bytes);
+  const image = pngImage(bytes);
+  image.svg = await renderKrokiSvgOptional(deps, diagramType, source);
+  return image;
 }
 
 async function renderKrokiSvgPng(
@@ -175,7 +185,35 @@ async function renderKrokiSvgPng(
   if (!svg.includes("<svg")) {
     throw new DiagramImageError(`${diagramType} renderer did not return SVG`);
   }
-  return pngImage(deps.rasterizeSvg(svg));
+  const image = pngImage(deps.rasterizeSvg(svg));
+  image.svg = { mimeType: SVG_MIME_TYPE, base64: toBase64(bytes) };
+  return image;
+}
+
+/** Best-effort vector original from Kroki; never throws — preview must survive. */
+async function renderKrokiSvgOptional(
+  deps: RenderDependencies,
+  diagramType: string,
+  source: string,
+): Promise<DiagramSvg | undefined> {
+  try {
+    const { bytes } = await requestBytes(
+      deps,
+      `${deps.krokiUrl}/${diagramType}/svg`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+        body: source,
+      },
+    );
+    const svg = new TextDecoder().decode(bytes);
+    if (!svg.includes("<svg")) {
+      return undefined;
+    }
+    return { mimeType: SVG_MIME_TYPE, base64: toBase64(bytes) };
+  } catch {
+    return undefined;
+  }
 }
 
 async function renderMermaid(
@@ -189,16 +227,19 @@ async function renderMermaid(
   }
 
   const { bytes, contentType } = await requestBytes(deps, url, { method: "GET" });
+  let image: DiagramImage;
   if (startsWith(bytes, PNG_SIGNATURE) || contentType.includes(PNG_MIME_TYPE)) {
-    return pngImage(bytes);
-  }
-  if (startsWith(bytes, JPEG_SIGNATURE) || contentType.includes(JPEG_MIME_TYPE)) {
+    image = pngImage(bytes);
+  } else if (startsWith(bytes, JPEG_SIGNATURE) || contentType.includes(JPEG_MIME_TYPE)) {
     if (!startsWith(bytes, JPEG_SIGNATURE)) {
       throw new DiagramImageError("mermaid.ink did not return a JPEG image");
     }
-    return { mimeType: JPEG_MIME_TYPE, base64: toBase64(bytes) };
+    image = { mimeType: JPEG_MIME_TYPE, base64: toBase64(bytes) };
+  } else {
+    throw new DiagramImageError("mermaid.ink did not return an image");
   }
-  throw new DiagramImageError("mermaid.ink did not return an image");
+  image.svg = await renderKrokiSvgOptional(deps, "mermaid", source);
+  return image;
 }
 
 async function renderKrokiSvg(
@@ -223,7 +264,12 @@ function renderLocalSvg(
   deps: RenderDependencies,
   imageFormat: DiagramImageFormat,
 ): DiagramImage {
-  return imageFormat === "svg" ? svgImage(svg) : pngImage(deps.rasterizeSvg(svg));
+  if (imageFormat === "svg") {
+    return svgImage(svg);
+  }
+  const image = pngImage(deps.rasterizeSvg(svg));
+  image.svg = { mimeType: SVG_MIME_TYPE, base64: toBase64(Buffer.from(svg, "utf8")) };
+  return image;
 }
 
 export async function renderDiagramImage(

@@ -35,6 +35,13 @@ export function diagramToolResult(
       data: image.base64,
       mimeType: image.mimeType,
     });
+    if (image.svg) {
+      content.push({
+        type: "image",
+        data: image.svg.base64,
+        mimeType: image.svg.mimeType,
+      });
+    }
   }
   return { content };
 }
