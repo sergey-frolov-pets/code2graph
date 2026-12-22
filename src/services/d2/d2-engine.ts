@@ -1,4 +1,4 @@
-import { D2, type CompileOptions } from "@d2lang/d2";
+import type { D2, CompileOptions } from "@d2lang/d2";
 import { unwrapD2Source } from "@shared/d2-source";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 import { applyMarkedAspectFrame } from "@/utils/svg-aspect-frame";
@@ -21,10 +21,22 @@ const D2_LAYOUT_ENGINE = "dagre" satisfies CompileOptions["layout"];
 
 let instance: D2 | null = null;
 let ready = false;
+// Пакет @d2lang/d2 весит ~11 МБ (wasm упакован в base64 внутри пакета).
+// Статический импорт тянул его в чанк первого экрана: на медленной сети это
+// минуты пустого экрана. Грузим пакет по требованию — когда реально нужен D2.
+let d2ModulePromise: Promise<typeof import("@d2lang/d2")> | null = null;
+
+function loadD2Module(): Promise<typeof import("@d2lang/d2")> {
+  if (!d2ModulePromise) {
+    d2ModulePromise = import("@d2lang/d2");
+  }
+  return d2ModulePromise;
+}
 
 async function getD2(): Promise<D2> {
   if (!instance) {
-    instance = new D2();
+    const { D2: D2Class } = await loadD2Module();
+    instance = new D2Class();
   }
 
   return instance;
