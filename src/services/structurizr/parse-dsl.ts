@@ -1,3 +1,4 @@
+import type { LocaleKey } from "@/locales/types";
 import {
   identifierFromName,
   splitTags,
@@ -740,7 +741,7 @@ class Parser {
     return this.advance().text;
   }
 
-  private expectKind(kind: TokenKind, messageKey: string): Token {
+  private expectKind(kind: TokenKind, messageKey: LocaleKey): Token {
     if (!this.is(kind)) {
       throw new StructurizrParseError(this.peek().line, messageKey);
     }
