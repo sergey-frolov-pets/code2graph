@@ -136,9 +136,10 @@ const engine = await readFile(
   path.join(ROOT, "src/services/structurizr/structurizr-engine.ts"),
   "utf8",
 );
-// svgSize + stackDiagramSvgs: от SVG_WIDTH_PATTERN до конца stackDiagramSvgs
-const svgSizeMatch = engine.match(/const SVG_WIDTH_PATTERN[\s\S]*?\n\}/)?.[0] ?? "";
-const stackMatch = engine.match(/export function stackDiagramSvgs[\s\S]*?\n\}/)?.[0] ?? "";
+// svgSize + stackDiagramSvgs: вырезаем только чистые функции, без движковых
+// зависимостей (isEngineReady/waitForEngineReady в Node недоступны).
+const svgSizeMatch = engine.match(/^function svgSize[^\n]*\n(?:.*\n)*?^}/m)?.[0] ?? "";
+const stackMatch = engine.match(/^export function stackDiagramSvgs[^\n]*\n(?:.*\n)*?^}/m)?.[0] ?? "";
 await writeFile(
   path.join(ST, "stack-diagrams.ts"),
   `// Экспортировано из PWA src/services/structurizr/structurizr-engine.ts
@@ -150,7 +151,7 @@ const SVG_HEIGHT_PATTERN = /\\bheight="([\\d.]+)(?:px)?"/i;
 const SVG_VIEW_BOX_PATTERN = /\\bviewBox="([\\d.\\s-]+)"/i;
 const XML_DECLARATION_PATTERN = /^\\s*<\\?xml[\\s\\S]*?\\?>\\s*/i;
 
-${svgSizeMatch ? svgSizeMatch.replace(/^(const|function)/, "$1").replace(/function svgSize/, "function svgSize") : ""}
+${svgSizeMatch}
 
 ${stackMatch}
 `,

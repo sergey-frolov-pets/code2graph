@@ -46,6 +46,40 @@ const VIZ_GLOBAL_PATH = path.join(
   "core",
   "viz-global.js",
 );
+const PLANTUML_SCRIPT_PATH = path.join(
+  repoRoot(),
+  "node_modules",
+  "@plantuml",
+  "core",
+  "plantuml.js",
+);
+
+// Аналог preparePlantUmlEngine из scripts/lib/single-html-core.mjs:
+// plantuml.js экспортирует через ESM-экспорт — в браузере без модулей заменяем на global.
+function preparePlantUmlEngine(source: string): string {
+  // plantuml.js экспортирует ESM-секцией вида `export{C as render,D as renderToString}`
+  // — внутренние имена (C, D) не годятся для global scope. Собираем window.PlantUML
+  // с публичными именами (render, renderToString), как их ждёт загрузчик бандла.
+  return source.replace(
+    /export\s*\{([^}]*)\}/,
+    (_all, names: string) => {
+      const assignments = names
+        .split(",")
+        .map((n: string) => n.trim())
+        .filter(Boolean)
+        .map((n: string) => {
+          const m = /^([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(n);
+          if (!m) return "";
+          const local = m[1];
+          const exported = m[2] ?? m[1];
+          return `window.PlantUML.${exported} = ${local};`;
+        })
+        .filter(Boolean)
+        .join(" ");
+      return `window.PlantUML = {}; ${assignments}`;
+    },
+  );
+}
 
 let browserPromise: Promise<Browser> | null = null;
 let pagePromise: Promise<Page> | null = null;
@@ -56,6 +90,7 @@ async function buildBundle(): Promise<string> {
     os.tmpdir(),
     `code2graph-chrome-render-${process.pid}.js`,
   );
+  // tsconfig field-based paths: alias "@/..." → PWA src/ (repo root).
   await build({
     entryPoints: [ENTRY_PATH],
     bundle: true,
@@ -64,6 +99,17 @@ async function buildBundle(): Promise<string> {
     platform: "browser",
     format: "iife",
     target: "es2020",
+    tsconfig: path.resolve(__dirname, "../tsconfig.json"),
+    // node:zlib — Node-only fallback в plantuml-encode.ts; в браузере не нужен.
+    external: ["node:zlib"],
+    define: {
+      // Глобальные define-флаги PWA-кода (в проде задаются в vite.config.ts).
+      __MERMAID_EXT__: "false",
+      // import.meta.env.* (vite) в браузерном бандле: прод-режим, база "/",
+      "import.meta.env.BASE_URL": '"/"',
+      "import.meta.env.DEV": "false",
+      "import.meta.env.PROD": "true",
+    },
     logLevel: "silent",
   });
   return outfile;
@@ -78,7 +124,22 @@ async function createPage(): Promise<Page> {
   try {
     // D2 browser bundle spawns a Worker from a blob URL, which fails on
     // about:blank (null origin). Serve a real http origin instead.
-    const server = http.createServer((_req, res) => {
+    const server = http.createServer((req, res) => {
+      const vendorMatch = /^\/vendor\/([\w.-]+)$/.exec(req.url ?? "");
+      if (vendorMatch) {
+        const filePath = path.join(
+          repoRoot(),
+          "node_modules",
+          "@plantuml",
+          "core",
+          vendorMatch[1],
+        );
+        if (fs.existsSync(filePath)) {
+          res.setHeader("content-type", "application/javascript");
+          fs.createReadStream(filePath).pipe(res);
+          return;
+        }
+      }
       res.setHeader("content-type", "text/html");
       res.end("<!doctype html><html><head></head><body></body></html>");
     });
@@ -91,6 +152,9 @@ async function createPage(): Promise<Page> {
     // viz-global.js ставит window.Viz (Graphviz) — должен грузиться до bundle,
     // иначе PlantUML fallback на Smetana для dot-диаграмм.
     await page.addScriptTag({ path: VIZ_GLOBAL_PATH });
+    await page.addScriptTag({
+      content: preparePlantUmlEngine(fs.readFileSync(PLANTUML_SCRIPT_PATH, "utf-8")),
+    });
     const bundlePath = await (bundlePromise ??= buildBundle());
     await page.addScriptTag({ path: bundlePath });
   } catch (error) {
