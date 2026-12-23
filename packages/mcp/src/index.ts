@@ -165,7 +165,7 @@ server.registerTool(
   "generate_diagram",
   {
     description:
-      "Pick a Code2Graph language and return diagram source plus a rendered image. Uses CODE2GRAPH_API_URL for the source when set, otherwise builds the scaffold locally. The image is a separate MCP image block: PNG for PlantUML, D2, Structurizr (Kroki), GraphML, and WireMark; JPEG for Mermaid (mermaid.ink). Languages: PlantUML, Mermaid, GraphML, WireMark, D2, Structurizr. Output handles: size (frame and typography), detail (advisory node ceiling), audience (label wording); every result carries a one-line fidelity receipt.",
+      "Pick a Code2Graph language and return diagram source plus a rendered image. Uses CODE2GRAPH_API_URL for the source when set, otherwise builds the scaffold locally. The image is a separate MCP image block, rendered fully locally: PlantUML, Mermaid, D2, and Structurizr via headless Chromium; GraphML and WireMark in-process. No external render services are used. Languages: PlantUML, Mermaid, GraphML, WireMark, D2, Structurizr. Output handles: size (frame and typography), detail (advisory node ceiling), audience (label wording); every result carries a one-line fidelity receipt.",
     inputSchema: {
       request: z.string().describe("What the diagram should show"),
       format: formatSchema.optional(),

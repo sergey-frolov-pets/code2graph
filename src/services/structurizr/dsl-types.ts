@@ -1,4 +1,3 @@
-import type { LocaleKey } from "@/locales/types";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 
 export const IDENT_START = /[A-Za-z_\u0400-\u04FF!]/;
@@ -99,10 +98,10 @@ export class StructurizrParseError extends LocalizedAppError {
 
   constructor(
     line: number,
-    messageKey: LocaleKey,
+    messageKey: string,
     messageParams?: Record<string, string | number>,
   ) {
-    super(messageKey, { line, ...messageParams });
+    super(messageKey, { ...messageParams, line: String(line) });
     this.name = "StructurizrParseError";
     this.line = line;
   }
