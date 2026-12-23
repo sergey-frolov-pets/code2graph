@@ -1,11 +1,11 @@
-import type { LocaleKey, TranslateFn } from "@/locales/types";
+// Локальные типы (LocaleKey, TranslateFn инлайн): без зависимости от i18n-модуля
 
 export class LocalizedAppError extends Error {
-  readonly messageKey: LocaleKey;
+  readonly messageKey: string;
   readonly messageParams?: Record<string, string | number>;
 
   constructor(
-    messageKey: LocaleKey,
+    messageKey: string,
     messageParams?: Record<string, string | number>,
   ) {
     super(messageKey);
@@ -17,8 +17,8 @@ export class LocalizedAppError extends Error {
 
 export function resolveLocalizedErrorMessage(
   error: unknown,
-  t: TranslateFn,
-  fallbackKey: LocaleKey,
+  t: (key: string, params?: Record<string, string | number>) => string,
+  fallbackKey: string,
 ): string {
   if (error instanceof LocalizedAppError) {
     return t(error.messageKey, error.messageParams);
