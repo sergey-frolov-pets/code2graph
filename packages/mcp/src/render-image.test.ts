@@ -5,35 +5,18 @@ import {
   renderDiagramImage,
   type RenderDependencies,
 } from "./render-image.js";
-import { JPEG_MIME_TYPE, PNG_MIME_TYPE, SVG_MIME_TYPE } from "./render-limits.js";
+import { PNG_MIME_TYPE, SVG_MIME_TYPE } from "./render-limits.js";
 
 const PNG_BYTES = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const JPEG_BYTES = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
 const SVG_TEXT = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
-const SVG_BYTES = new TextEncoder().encode(SVG_TEXT);
 
-function jsonResponse(body: string, status = 400): Response {
-  return new Response(body, {
-    status,
-    headers: { "Content-Type": "text/plain" },
-  });
-}
-
-function bytesResponse(bytes: Uint8Array, contentType: string): Response {
-  return new Response(bytes, {
-    status: 200,
-    headers: { "Content-Type": contentType },
-  });
-}
-
+/** Deps stub: chrome render returns SVG; any network access would be a bug. */
 function createDeps(
-  fetchImpl: RenderDependencies["fetch"],
+  chromeSvg: (type: string, source: string) => Promise<string> = async () => SVG_TEXT,
   extras: Partial<RenderDependencies> = {},
 ): RenderDependencies {
   return {
-    fetch: fetchImpl,
-    krokiUrl: "https://kroki.test",
-    mermaidInkUrl: "https://ink.test",
+    renderChromeSvg: chromeSvg,
     renderGraphmlSvg: () => "<svg></svg>",
     renderWiremarkSvg: () => "<svg></svg>",
     rasterizeSvg: () => PNG_BYTES,
@@ -41,17 +24,12 @@ function createDeps(
   };
 }
 
-describe("renderDiagramImage", () => {
-  it("posts PlantUML source to Kroki and returns PNG plus an SVG original", async () => {
+describe("renderDiagramImage (local only)", () => {
+  it("renders plantuml via the local chrome renderer, PNG + SVG original", async () => {
     const calls: string[] = [];
-    const deps = createDeps(async (input, init) => {
-      calls.push(String(input));
-      assert.equal(init?.method, "POST");
-      assert.equal(init?.body, "@startuml\nAlice -> Bob\n@enduml");
-      if (String(input).endsWith("/svg")) {
-        return bytesResponse(SVG_BYTES, SVG_MIME_TYPE);
-      }
-      return bytesResponse(PNG_BYTES, PNG_MIME_TYPE);
+    const deps = createDeps(async (type, source) => {
+      calls.push(`${type}:${source}`);
+      return SVG_TEXT;
     });
 
     const image = await renderDiagramImage(
@@ -59,99 +37,103 @@ describe("renderDiagramImage", () => {
       "@startuml\nAlice -> Bob\n@enduml",
       deps,
     );
+    assert.deepEqual(calls, ["plantuml:@startuml\nAlice -> Bob\n@enduml"]);
     assert.equal(image.mimeType, PNG_MIME_TYPE);
+  });
+
+  it("renders structurizr via the dedicated structurizr renderer", async () => {
+    let renderCalls: string[] = [];
+    const deps = createDeps(async () => SVG_TEXT, {
+      renderStructurizrSvg: async (source) => {
+        renderCalls.push(source);
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>";
+      },
+    });
+    const image = await renderDiagramImage("structurizr", "workspace {}", deps);
+    assert.deepEqual(renderCalls, ["workspace {}"]);
+    assert.equal(image.mimeType, PNG_MIME_TYPE);
+    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
+    assert.ok(Buffer.from(image.svg!.base64, "base64").toString("utf8").includes("<rect/>"));
     assert.equal(
       Buffer.from(image.base64, "base64").subarray(0, 4).toString("hex"),
       "89504e47",
     );
-    assert.deepEqual(calls, [
-      "https://kroki.test/plantuml/png",
-      "https://kroki.test/plantuml/svg",
-    ]);
-    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
-    assert.equal(
-      Buffer.from(image.svg?.base64 ?? "", "base64").toString("utf8"),
-      SVG_TEXT,
-    );
   });
 
-  it("asks Kroki for D2 SVG, rasterizes it, and keeps the SVG original", async () => {
-    let rasterized = "";
-    const deps = createDeps(
-      async (input) => {
-        assert.equal(String(input), "https://kroki.test/d2/svg");
-        return bytesResponse(SVG_BYTES, SVG_MIME_TYPE);
-      },
-      {
-        rasterizeSvg: (svg) => {
-          rasterized = svg;
-          return PNG_BYTES;
-        },
-      },
-    );
 
-    const image = await renderDiagramImage("d2", "x -> y", deps);
-    assert.match(rasterized, /<svg/);
-    assert.equal(image.mimeType, PNG_MIME_TYPE);
-    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
-  });
-
-  it("returns the JPEG mermaid.ink and an SVG original from Kroki", async () => {
-    const deps = createDeps(async (input) => {
-      const url = String(input);
-      if (url.startsWith("https://ink.test/")) {
-        assert.match(url, /^https:\/\/ink\.test\/img\/pako:/);
-        return bytesResponse(JPEG_BYTES, JPEG_MIME_TYPE);
-      }
-      assert.equal(url, "https://kroki.test/mermaid/svg");
-      return bytesResponse(SVG_BYTES, SVG_MIME_TYPE);
+  it("returns SVG directly when imageFormat=svg", async () => {
+    const image = await renderDiagramImage("d2", "x -> y", createDeps(), {
+      imageFormat: "svg",
     });
-
-    const image = await renderDiagramImage("mermaid", "flowchart LR\n  A-->B", deps);
-    assert.equal(image.mimeType, JPEG_MIME_TYPE);
-    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
-  });
-
-  it("renders GraphML locally without a network call and keeps the SVG", async () => {
-    let fetched = false;
-    const deps = createDeps(async () => {
-      fetched = true;
-      return jsonResponse("nope");
-    });
-
-    const image = await renderDiagramImage(
-      "graphml",
-      "<graphml><graph><node id=\"n1\"/></graph></graphml>",
-      deps,
-    );
-    assert.equal(fetched, false);
-    assert.equal(image.mimeType, PNG_MIME_TYPE);
-    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
-  });
-
-  it("still returns the preview when the SVG original is unavailable", async () => {
-    const deps = createDeps(async (input) => {
-      if (String(input).endsWith("/svg")) {
-        return jsonResponse("no svg");
-      }
-      return bytesResponse(PNG_BYTES, PNG_MIME_TYPE);
-    });
-
-    const image = await renderDiagramImage("structurizr", "workspace {}", deps);
-    assert.equal(image.mimeType, PNG_MIME_TYPE);
+    assert.equal(image.mimeType, SVG_MIME_TYPE);
     assert.equal(image.svg, undefined);
   });
 
-  it("reports a Kroki error without hiding the status", async () => {
-    const deps = createDeps(async () => jsonResponse("Error 400: bad diagram"));
+  it("rasterizes mermaid locally and keeps the SVG original", async () => {
+    let rasterized = "";
+    const deps = createDeps(undefined, {
+      rasterizeSvg: (svg) => {
+        rasterized = svg;
+        return PNG_BYTES;
+      },
+    });
+    const image = await renderDiagramImage("mermaid", "flowchart LR\n  A-->B", deps);
+    assert.equal(rasterized, SVG_TEXT);
+    assert.equal(image.mimeType, PNG_MIME_TYPE);
+    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
+  });
+
+  it("renders graphml and wiremark locally without the chrome engine", async () => {
+    let chromeCalled = false;
+    const deps = createDeps(async () => {
+      chromeCalled = true;
+      return SVG_TEXT;
+    });
+    for (const format of ["graphml", "wiremark"] as const) {
+      const image = await renderDiagramImage(format, "source", deps);
+      assert.equal(image.mimeType, PNG_MIME_TYPE);
+    }
+    assert.equal(chromeCalled, false);
+  });
+
+  it("wraps local renderer failures in DiagramImageError", async () => {
+    const deps = createDeps(async () => {
+      throw new Error("engine exploded");
+    });
     await assert.rejects(
-      () => renderDiagramImage("structurizr", "workspace {}", deps),
+      () => renderDiagramImage("plantuml", "@startuml\n@enduml", deps),
       (error: unknown) => {
         assert.ok(error instanceof DiagramImageError);
-        assert.match(error.message, /400/);
-        assert.match(error.message, /bad diagram/);
+        assert.match(error.message, /Local plantuml renderer failed: engine exploded/);
         return true;
       },
     );
+  });
+
+  it("rejects empty sources", async () => {
+    await assert.rejects(
+      () => renderDiagramImage("plantuml", "   ", createDeps()),
+      DiagramImageError,
+    );
+  });
+
+  it("rejects unknown formats", async () => {
+    await assert.rejects(
+      () => renderDiagramImage("kroki", "x", createDeps()),
+      (error: unknown) => {
+        assert.ok(error instanceof DiagramImageError);
+        assert.match(error.message, /No image renderer for kroki/);
+        return true;
+      },
+    );
+  });
+
+  it("times out a hanging local render", async () => {
+    const deps = createDeps(() => new Promise<string>(() => undefined));
+    const image = await renderDiagramImage("mermaid", "x", deps).then(
+      () => "resolved",
+      (error: unknown) => (error instanceof DiagramImageError ? error.message : String(error)),
+    );
+    assert.match(String(image), /timed out/);
   });
 });

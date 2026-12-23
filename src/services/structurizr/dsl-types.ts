@@ -102,7 +102,7 @@ export class StructurizrParseError extends LocalizedAppError {
     messageKey: LocaleKey,
     messageParams?: Record<string, string | number>,
   ) {
-    super(messageKey, { line, ...messageParams });
+    super(messageKey, { ...messageParams, line: String(line) });
     this.name = "StructurizrParseError";
     this.line = line;
   }
