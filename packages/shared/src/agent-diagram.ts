@@ -1186,6 +1186,8 @@ function applyOutputHandles(
 export function scaffoldDiagram(input: {
   format: AgentDiagramLanguage;
   diagramType?: AgentDiagramType;
+  /** Ready diagram source: skips scaffold generation, keeps output handles. */
+  source?: string;
   locale?: ScaffoldLocale;
   direction?: AgentDiagramDirection;
   count?: number;
@@ -1218,6 +1220,9 @@ export function scaffoldDiagram(input: {
   }
   let source: string;
 
+  if (typeof input.source === "string" && input.source.trim() !== "") {
+    source = input.source;
+  } else
   switch (format) {
     case "d2":
       source = scaffoldD2(diagramType, locale, direction, count, audience);
@@ -1267,6 +1272,8 @@ export function generateDiagramScaffold(input: {
   request: string;
   format?: string;
   diagramType?: string;
+  /** Ready diagram source: skips scaffold generation, keeps output handles. */
+  source?: string;
   locale?: AgentDiagramLocale;
   direction?: AgentDiagramDirection;
   count?: number;
@@ -1278,6 +1285,7 @@ export function generateDiagramScaffold(input: {
   const scaffold = scaffoldDiagram({
     format: plan.format,
     diagramType: plan.diagramType,
+    source: input.source,
     locale: input.locale,
     direction: input.direction,
     count: input.count,

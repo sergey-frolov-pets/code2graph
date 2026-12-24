@@ -123,6 +123,28 @@ describe("agent diagram planner", () => {
     expect(scaffold.fileName).toBe("diagram.d2");
   });
 
+  it("uses the caller-provided source instead of a scaffold", () => {
+    const { scaffold } = generateDiagramScaffold({
+      request: "auth flow",
+      source: "@startuml\nAlice -> Bob: hello\n@enduml",
+      format: "plantuml",
+    });
+    expect(scaffold.source).toContain("Alice -> Bob: hello");
+    expect(scaffold.source).toContain("skinparam defaultFontSize");
+    expect(scaffold.fileName).toBe("diagram.puml");
+  });
+
+  it("falls back to a scaffold for an empty source", () => {
+    const { scaffold } = generateDiagramScaffold({
+      request: "auth flow",
+      source: "   ",
+      format: "plantuml",
+    });
+    expect(scaffold.source).toContain("@startuml");
+    // scaffold mermaid default has no caller text
+    expect(scaffold.source).toContain("Hello");
+  });
+
   it("lets a recognised pattern pick the diagram type", () => {
     const plan = planDiagram({ request: "статусы заявки и переходы между ними" });
     expect(plan.diagramType).toBe("state");
