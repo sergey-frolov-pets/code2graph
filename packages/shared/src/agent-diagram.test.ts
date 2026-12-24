@@ -141,7 +141,11 @@ describe("agent diagram planner", () => {
       format: "plantuml",
     });
     expect(scaffold.source).toContain("@startuml");
+<<<<<<< HEAD
     // the plantuml fallback scaffold keeps a generic hello sample
+=======
+    // scaffold mermaid default has no caller text
+>>>>>>> e2637071 (fix(mcp): pass real source to mermaid/plantuml diagram render (was stub))
     expect(scaffold.source).toContain("Hello");
   });
 

@@ -84,6 +84,9 @@ agentRouter.post("/diagrams/plan", async (context) => {
   const request = "request" in body && typeof body.request === "string"
     ? body.request
     : "";
+  const source = "source" in body && typeof body.source === "string"
+    ? body.source
+    : undefined;
   const format = "format" in body && typeof body.format === "string"
     ? body.format
     : undefined;
@@ -152,6 +155,7 @@ agentRouter.post("/diagrams/scaffold", async (context) => {
 
   const result = generateDiagramScaffold({
     request,
+    source,
     format,
     diagramType,
     locale: readLocale("locale" in body ? body.locale : undefined),

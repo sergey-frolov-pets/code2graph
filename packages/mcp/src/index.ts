@@ -169,7 +169,11 @@ server.registerTool(
     inputSchema: {
       request: z.string().describe("What the diagram should show"),
       source: z.string().optional().describe(
+<<<<<<< HEAD
         "Caller-provided diagram source in the chosen format. When set, it is used verbatim instead of a scaffold",
+=======
+        "Ready diagram source (e.g. PlantUML or Mermaid code, typically built after get_syntax): rendered directly, no scaffold generated",
+>>>>>>> e2637071 (fix(mcp): pass real source to mermaid/plantuml diagram render (was stub))
       ),
       format: formatSchema.optional(),
       diagramType: z.string().optional(),
