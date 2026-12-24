@@ -168,6 +168,9 @@ server.registerTool(
       "Pick a Code2Graph language and return diagram source plus a rendered image. Uses CODE2GRAPH_API_URL for the source when set, otherwise builds the scaffold locally. The image is a separate MCP image block, rendered fully locally: PlantUML, Mermaid, D2, and Structurizr via headless Chromium; GraphML and WireMark in-process. No external render services are used. Languages: PlantUML, Mermaid, GraphML, WireMark, D2, Structurizr. Output handles: size (frame and typography), detail (advisory node ceiling), audience (label wording); every result carries a one-line fidelity receipt.",
     inputSchema: {
       request: z.string().describe("What the diagram should show"),
+      source: z.string().optional().describe(
+        "Caller-provided diagram source in the chosen format. When set, it is used verbatim instead of a scaffold",
+      ),
       format: formatSchema.optional(),
       diagramType: z.string().optional(),
       locale: localeSchema.optional(),
@@ -178,9 +181,10 @@ server.registerTool(
       audience: audienceSchema.optional().describe(audienceDescription),
     },
   },
-  async ({ request, format, diagramType, locale, direction, count, size, detail, audience }) => {
+  async ({ request, source, format, diagramType, locale, direction, count, size, detail, audience }) => {
     const remote = await generateFromSite({
       request,
+      source,
       format,
       diagramType,
       locale,
@@ -196,6 +200,7 @@ server.registerTool(
 
     const generated = generateDiagramScaffold({
       request,
+      source,
       format,
       diagramType,
       locale,
@@ -217,6 +222,7 @@ server.registerTool(
 
 async function generateFromSite(body: {
   request: string;
+  source?: string;
   format?: string;
   diagramType?: string;
   locale?: AgentDiagramLocale;
