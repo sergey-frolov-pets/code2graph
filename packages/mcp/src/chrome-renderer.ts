@@ -81,7 +81,7 @@ function preparePlantUmlEngine(source: string): string {
   );
 }
 
-let browserPromise: Promise<Browser> | null = null;
+let activeBrowser: Browser | null = null;
 let pagePromise: Promise<Page> | null = null;
 let bundlePromise: Promise<string> | null = null;
 
@@ -120,8 +120,19 @@ async function createPage(): Promise<Page> {
     executablePath: findHeadlessShell(),
     args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
   });
-  const page = await browser.newPage();
+  activeBrowser = browser;
+  // A dead browser (crash, OOM kill) must not stay cached: the next render
+  // starts a new one.
+  browser.once("disconnected", () => {
+    if (activeBrowser === browser) {
+      activeBrowser = null;
+      pagePromise = null;
+    }
+  });
   try {
+    const page = await browser.newPage();
+    // The tab can die on its own while the browser process survives.
+    page.once("crash", () => void browser.close().catch(() => undefined));
     // D2 browser bundle spawns a Worker from a blob URL, which fails on
     // about:blank (null origin). Serve a real http origin instead.
     const server = http.createServer((req, res) => {
@@ -147,7 +158,7 @@ async function createPage(): Promise<Page> {
       server.listen(0, "127.0.0.1", () => resolve()),
     );
     const { port } = server.address() as { port: number };
-    page.once("close", () => server.close());
+    browser.once("disconnected", () => server.close());
     await page.goto(`http://127.0.0.1:${port}/`);
     // viz-global.js ставит window.Viz (Graphviz) — должен грузиться до bundle,
     // иначе PlantUML fallback на Smetana для dot-диаграмм.
@@ -157,18 +168,47 @@ async function createPage(): Promise<Page> {
     });
     const bundlePath = await (bundlePromise ??= buildBundle());
     await page.addScriptTag({ path: bundlePath });
+    return page;
   } catch (error) {
     await browser.close();
     throw error;
   }
-  return page;
 }
 
 async function getPage(): Promise<Page> {
   if (!pagePromise) {
-    pagePromise = createPage();
+    const created = createPage();
+    pagePromise = created;
+    // A failed launch must not be remembered as the answer for every call.
+    created.catch(() => {
+      if (pagePromise === created) pagePromise = null;
+    });
   }
   return pagePromise;
+}
+
+function isClosedTargetError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /has been closed|has crashed|target crashed|Target closed/i.test(error.message)
+  );
+}
+
+async function evaluateRender(
+  type: ChromeDiagramType,
+  source: string,
+  dark: boolean,
+): Promise<string> {
+  const page = await getPage();
+  return page.evaluate(
+    ({ type, source, dark }) =>
+      (globalThis as unknown as { __render: (t: string, s: string, d: boolean) => Promise<string> }).__render(
+        type,
+        source,
+        dark,
+      ),
+    { type, source, dark },
+  );
 }
 
 /**
@@ -180,16 +220,16 @@ export async function renderChromeSvg(
   source: string,
   options: ChromeRenderOptions = {},
 ): Promise<string> {
-  const page = await getPage();
-  const svg = await page.evaluate(
-    ({ type, source, dark }) =>
-      (globalThis as unknown as { __render: (t: string, s: string, d: boolean) => Promise<string> }).__render(
-        type,
-        source,
-        dark,
-      ),
-    { type, source, dark: Boolean(options.dark) },
-  );
+  const dark = Boolean(options.dark);
+  let svg: string;
+  try {
+    svg = await evaluateRender(type, source, dark);
+  } catch (error) {
+    if (!isClosedTargetError(error)) throw error;
+    // The browser died under this render: once more on a fresh one.
+    await closeChromeRenderer();
+    svg = await evaluateRender(type, source, dark);
+  }
   if (typeof svg !== "string" || !svg.includes("<svg")) {
     throw new Error(`${type} renderer did not return an SVG image`);
   }
@@ -198,11 +238,10 @@ export async function renderChromeSvg(
 
 /** Closes the shared browser. Used by tests and process shutdown. */
 export async function closeChromeRenderer(): Promise<void> {
-  const browser = await browserPromise?.catch(() => null);
-  browserPromise = null;
+  const browser = activeBrowser;
+  activeBrowser = null;
   pagePromise = null;
-  bundlePromise = null;
   if (browser) {
-    await browser.close();
+    await browser.close().catch(() => undefined);
   }
 }
