@@ -5,13 +5,15 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import http from "node:http";
+import { previewScale, svgNaturalSize } from "./preview-size.js";
+import { PREVIEW_BACKGROUND } from "./render-limits.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const CHROMIUM_ENV = "CODE2GRAPH_CHROMIUM_PATH";
 
 /** Types rendered by the shared headless-Chromium runtime. */
-export type ChromeDiagramType = "plantuml" | "mermaid" | "d2";
+export type ChromeDiagramType = "plantuml" | "mermaid" | "d2" | "structurizr";
 
 export interface ChromeRenderOptions {
   dark?: boolean;
@@ -36,6 +38,11 @@ function findHeadlessShell(): string {
 function repoRoot(): string {
   // packages/mcp/src → репозиторий (три уровня вверх)
   return path.resolve(__dirname, "../../..");
+}
+
+function appVersion(): string {
+  const file = path.join(repoRoot(), "package.json");
+  return (JSON.parse(fs.readFileSync(file, "utf-8")) as { version: string }).version;
 }
 
 const ENTRY_PATH = path.resolve(__dirname, "../chrome-renderer-entry.ts");
@@ -81,8 +88,29 @@ function preparePlantUmlEngine(source: string): string {
   );
 }
 
+const PLANTUML_LIB_DIR = path.join(repoRoot(), "public", "plantuml-lib");
+
+/** Static file inside `root`, or null when the request path leaves it. */
+function resolveInside(root: string, relative: string): string | null {
+  const file = path.resolve(root, relative);
+  return file.startsWith(root + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()
+    ? file
+    : null;
+}
+
+/** Diagram sources must not reach the network, even through images in labels. */
+async function blockForeignRequests(page: Page, origin: string | null): Promise<void> {
+  await page.route(
+    (url) => /^(https?|wss?|ftp):$/.test(url.protocol) && url.origin !== origin,
+    (route) => route.abort(),
+  );
+}
+
 let activeBrowser: Browser | null = null;
 let pagePromise: Promise<Page> | null = null;
+let snapshotPagePromise: Promise<Page> | null = null;
+/** Snapshots share one page, so they run one after another. */
+let snapshotTail: Promise<unknown> = Promise.resolve();
 let bundlePromise: Promise<string> | null = null;
 
 async function buildBundle(): Promise<string> {
@@ -104,11 +132,13 @@ async function buildBundle(): Promise<string> {
     external: ["node:zlib"],
     define: {
       // Глобальные define-флаги PWA-кода (в проде задаются в vite.config.ts).
-      __MERMAID_EXT__: "false",
+      __MERMAID_EXT__: "true",
+      __APP_VERSION__: JSON.stringify(appVersion()),
       // import.meta.env.* (vite) в браузерном бандле: прод-режим, база "/",
       "import.meta.env.BASE_URL": '"/"',
       "import.meta.env.DEV": "false",
       "import.meta.env.PROD": "true",
+      "import.meta.env": "{}",
     },
     logLevel: "silent",
   });
@@ -127,6 +157,7 @@ async function createPage(): Promise<Page> {
     if (activeBrowser === browser) {
       activeBrowser = null;
       pagePromise = null;
+      snapshotPagePromise = null;
     }
   });
   try {
@@ -151,6 +182,22 @@ async function createPage(): Promise<Page> {
           return;
         }
       }
+      // C4, ArchiMate and sprite libraries for `!include` in PlantUML sources.
+      const libMatch = /^\/plantuml-lib\/([^?#]+)/.exec(req.url ?? "");
+      if (libMatch) {
+        const filePath = resolveInside(PLANTUML_LIB_DIR, decodeURIComponent(libMatch[1]));
+        if (!filePath) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader(
+          "content-type",
+          filePath.endsWith(".js") ? "application/javascript" : "text/plain; charset=utf-8",
+        );
+        fs.createReadStream(filePath).pipe(res);
+        return;
+      }
       res.setHeader("content-type", "text/html");
       res.end("<!doctype html><html><head></head><body></body></html>");
     });
@@ -159,7 +206,9 @@ async function createPage(): Promise<Page> {
     );
     const { port } = server.address() as { port: number };
     browser.once("disconnected", () => server.close());
-    await page.goto(`http://127.0.0.1:${port}/`);
+    const origin = `http://127.0.0.1:${port}`;
+    await blockForeignRequests(page, origin);
+    await page.goto(`${origin}/`);
     // viz-global.js ставит window.Viz (Graphviz) — должен грузиться до bundle,
     // иначе PlantUML fallback на Smetana для dot-диаграмм.
     await page.addScriptTag({ path: VIZ_GLOBAL_PATH });
@@ -200,15 +249,78 @@ async function evaluateRender(
   dark: boolean,
 ): Promise<string> {
   const page = await getPage();
-  return page.evaluate(
+  const outcome = await page.evaluate(
     ({ type, source, dark }) =>
-      (globalThis as unknown as { __render: (t: string, s: string, d: boolean) => Promise<string> }).__render(
-        type,
-        source,
-        dark,
-      ),
+      (
+        globalThis as unknown as {
+          __render: (
+            t: string,
+            s: string,
+            d: boolean,
+          ) => Promise<{ svg: string } | { error: string }>;
+        }
+      ).__render(type, source, dark),
     { type, source, dark },
   );
+  if ("error" in outcome) throw new Error(outcome.error);
+  return outcome.svg;
+}
+
+async function getSnapshotPage(): Promise<Page> {
+  await getPage();
+  const browser = activeBrowser;
+  if (!browser) throw new Error("browser has been closed");
+  if (!snapshotPagePromise) {
+    const created = (async () => {
+      const page = await browser.newPage();
+      await blockForeignRequests(page, null);
+      await page.setContent(
+        `<!doctype html><style>*{margin:0;padding:0}body{background:${PREVIEW_BACKGROUND}}img{display:block}</style><img>`,
+      );
+      return page;
+    })();
+    snapshotPagePromise = created;
+    created.catch(() => {
+      if (snapshotPagePromise === created) snapshotPagePromise = null;
+    });
+  }
+  return snapshotPagePromise;
+}
+
+async function takeSnapshot(svg: string): Promise<Uint8Array> {
+  const size = svgNaturalSize(svg);
+  const scale = previewScale(size);
+  const width = Math.max(1, Math.round(size.width * scale));
+  const height = Math.max(1, Math.round(size.height * scale));
+  const page = await getSnapshotPage();
+  await page.setViewportSize({ width, height });
+  // An SVG inside <img> runs no scripts and loads no external resources.
+  await page.evaluate(
+    async ({ svg, width, height }) => {
+      const image = document.querySelector("img")!;
+      image.style.width = `${width}px`;
+      image.style.height = `${height}px`;
+      const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      image.src = url;
+      try {
+        await image.decode();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    },
+    { svg, width, height },
+  );
+  return page.screenshot({ type: "png" });
+}
+
+/**
+ * PNG of an SVG drawn by Chromium itself. Mermaid puts labels into
+ * `foreignObject`, which the in-process rasterizer silently drops.
+ */
+export async function snapshotSvg(svg: string): Promise<Uint8Array> {
+  const run = snapshotTail.then(() => takeSnapshot(svg));
+  snapshotTail = run.catch(() => undefined);
+  return run;
 }
 
 /**
@@ -241,6 +353,7 @@ export async function closeChromeRenderer(): Promise<void> {
   const browser = activeBrowser;
   activeBrowser = null;
   pagePromise = null;
+  snapshotPagePromise = null;
   if (browser) {
     await browser.close().catch(() => undefined);
   }
