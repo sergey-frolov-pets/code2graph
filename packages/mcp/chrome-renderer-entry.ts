@@ -1,10 +1,7 @@
-// Вход browser-bundle для chrome-renderer.ts (esbuild, IIFE, platform=browser).
-// Ставит window.__render(type, source, dark) поверх PWA-движков.
+// Вход browser-bundle для chrome-renderer.ts, собирает scripts/build.mjs.
+// Ставит window.__render(type, source, dark) поверх PWA-движков. Движки
+// подключаются через import(): страница грузит только тот, который ей нужен.
 import { LAYOUT_ENGINES } from "@/constants";
-import { renderD2ToSvg } from "@/services/d2/d2-engine";
-import { renderMermaidToSvg } from "@/services/mermaid/mermaid-engine";
-import { renderPlantUmlToSvg } from "@/services/plantuml/plantuml-engine";
-import { renderStructurizrToSvg } from "@/services/structurizr/structurizr-engine";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 import { stripOffDeviceSvgResources } from "@/utils/offline-render-network";
 import { resolvePlantUmlIncludes } from "@/utils/plantuml-include";
@@ -25,22 +22,50 @@ declare global {
   }
 }
 
+let plantUmlTail: Promise<unknown> = Promise.resolve();
+
+/**
+ * The PlantUML engine tries the kind of the previous diagram first, so
+ * `A0 -> A1` drawn after a component diagram stops being a sequence. A tiny
+ * sequence before each diagram resets that; the queue keeps the pair together.
+ */
+function withCleanPlantUml<T>(task: () => Promise<T>): Promise<T> {
+  const run = plantUmlTail.then(async () => {
+    const { renderPlantUmlToSvg } = await import("@/services/plantuml/plantuml-engine");
+    await renderPlantUmlToSvg(["@startuml", "A -> B", "@enduml"]);
+    return task();
+  });
+  plantUmlTail = run.catch(() => undefined);
+  return run;
+}
+
 async function render(type: string, source: string, dark: boolean): Promise<string> {
   switch (type as RenderType) {
-    case "mermaid":
+    case "mermaid": {
+      const { renderMermaidToSvg } = await import("@/services/mermaid/mermaid-engine");
       return renderMermaidToSvg(source, { dark });
-    case "d2":
+    }
+    case "d2": {
+      const { renderD2ToSvg } = await import("@/services/d2/d2-engine");
       return renderD2ToSvg(source, { dark });
+    }
     case "plantuml": {
       // Как preparePlantUmlSource в редакторе, но без навязанного `!pragma layout`:
       // раскладку выбирает автор исходника.
       const prepared = await resolvePlantUmlIncludes(
         stripUnsupportedActivityDirection(migrateDeprecatedActivityColorSyntax(source)),
       );
-      return renderPlantUmlToSvg(splitSourceLines(prepared), { dark });
+      const { renderPlantUmlToSvg } = await import("@/services/plantuml/plantuml-engine");
+      return withCleanPlantUml(() => renderPlantUmlToSvg(splitSourceLines(prepared), { dark }));
     }
-    case "structurizr":
-      return renderStructurizrToSvg(source, { dark, layout: LAYOUT_ENGINES.dot });
+    case "structurizr": {
+      const { renderStructurizrToSvg } = await import(
+        "@/services/structurizr/structurizr-engine"
+      );
+      return withCleanPlantUml(() =>
+        renderStructurizrToSvg(source, { dark, layout: LAYOUT_ENGINES.dot }),
+      );
+    }
     default:
       throw new Error(`unknown diagram type: ${type}`);
   }

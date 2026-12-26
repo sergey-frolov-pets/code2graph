@@ -1,14 +1,18 @@
 import { chromium, type Browser, type Page } from "playwright-core";
-import { build } from "esbuild";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import http from "node:http";
 import { previewScale, svgNaturalSize } from "./preview-size.js";
-import { PREVIEW_BACKGROUND } from "./render-limits.js";
+import { PREVIEW_BACKGROUND, RENDER_TIMEOUT_MS } from "./render-limits.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// The same depth in src/ and in the built dist/: packages/mcp/<dir>.
+const MCP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_DIR = path.resolve(MCP_DIR, "../..");
+const RENDERER_DIR = path.join(MCP_DIR, "dist", "renderer");
+const PLANTUML_CORE_DIR = path.join(REPO_DIR, "node_modules", "@plantuml", "core");
+const PLANTUML_LIB_DIR = path.join(REPO_DIR, "public", "plantuml-lib");
 
 const CHROMIUM_ENV = "CODE2GRAPH_CHROMIUM_PATH";
 
@@ -17,7 +21,37 @@ export type ChromeDiagramType = "plantuml" | "mermaid" | "d2" | "structurizr";
 
 export interface ChromeRenderOptions {
   dark?: boolean;
+  timeoutMs?: number;
 }
+
+/**
+ * Every engine has a tab of its own, so a diagram that hangs one engine does
+ * not hold up the others.
+ */
+type PageKey = "plantuml" | "mermaid" | "d2" | "snapshot";
+
+const PAGE_BY_TYPE: Record<ChromeDiagramType, PageKey> = {
+  plantuml: "plantuml",
+  structurizr: "plantuml",
+  mermaid: "mermaid",
+  d2: "d2",
+};
+
+/** The first diagram an engine draws is slow: it loads code and compiles it. */
+const WARM_UP_SOURCES: ReadonlyArray<[ChromeDiagramType, string]> = [
+  ["mermaid", "flowchart TD\n  A --> B"],
+  ["plantuml", "@startuml\n[A] --> [B]\n@enduml"],
+];
+
+interface Runtime {
+  browser: Browser;
+  origin: string;
+  pages: Map<PageKey, Promise<Page>>;
+}
+
+let runtimePromise: Promise<Runtime> | null = null;
+/** Snapshots share one page and its viewport, so they run one after another. */
+let snapshotTail: Promise<unknown> = Promise.resolve();
 
 function findHeadlessShell(): string {
   const fromEnv = process.env[CHROMIUM_ENV];
@@ -35,205 +69,149 @@ function findHeadlessShell(): string {
   return path.join(base, latest, "chrome-headless-shell-linux64", "chrome-headless-shell");
 }
 
-function repoRoot(): string {
-  // packages/mcp/src → репозиторий (три уровня вверх)
-  return path.resolve(__dirname, "../../..");
+async function ensureRendererBuild(): Promise<void> {
+  // A runtime path keeps the build script out of the server bundle.
+  const script = pathToFileURL(path.join(MCP_DIR, "scripts", "build.mjs")).href;
+  const { ensureBuild } = (await import(script)) as { ensureBuild: () => Promise<void> };
+  await ensureBuild();
 }
 
-function appVersion(): string {
-  const file = path.join(repoRoot(), "package.json");
-  return (JSON.parse(fs.readFileSync(file, "utf-8")) as { version: string }).version;
-}
+const HTML = '<!doctype html><script type="module" src="/renderer/entry.js"></script>';
 
-const ENTRY_PATH = path.resolve(__dirname, "../chrome-renderer-entry.ts");
-const VIZ_GLOBAL_PATH = path.join(
-  repoRoot(),
-  "node_modules",
-  "@plantuml",
-  "core",
-  "viz-global.js",
-);
-const PLANTUML_SCRIPT_PATH = path.join(
-  repoRoot(),
-  "node_modules",
-  "@plantuml",
-  "core",
-  "plantuml.js",
-);
+/** URL prefixes of the page server. The first directory that has the file wins. */
+const STATIC_DIRS: ReadonlyArray<[prefix: string, dirs: string[]]> = [
+  ["/renderer/", [RENDERER_DIR]],
+  // The editor loads PlantUML from here; RENDERER_DIR has its prepared copy.
+  ["/vendor/", [RENDERER_DIR, PLANTUML_CORE_DIR]],
+  // C4, ArchiMate and sprite libraries for `!include`.
+  ["/plantuml-lib/", [PLANTUML_LIB_DIR]],
+];
 
-// Аналог preparePlantUmlEngine из scripts/lib/single-html-core.mjs:
-// plantuml.js экспортирует через ESM-экспорт — в браузере без модулей заменяем на global.
-function preparePlantUmlEngine(source: string): string {
-  // plantuml.js экспортирует ESM-секцией вида `export{C as render,D as renderToString}`
-  // — внутренние имена (C, D) не годятся для global scope. Собираем window.PlantUML
-  // с публичными именами (render, renderToString), как их ждёт загрузчик бандла.
-  return source.replace(
-    /export\s*\{([^}]*)\}/,
-    (_all, names: string) => {
-      const assignments = names
-        .split(",")
-        .map((n: string) => n.trim())
-        .filter(Boolean)
-        .map((n: string) => {
-          const m = /^([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(n);
-          if (!m) return "";
-          const local = m[1];
-          const exported = m[2] ?? m[1];
-          return `window.PlantUML.${exported} = ${local};`;
-        })
-        .filter(Boolean)
-        .join(" ");
-      return `window.PlantUML = {}; ${assignments}`;
-    },
-  );
-}
-
-const PLANTUML_LIB_DIR = path.join(repoRoot(), "public", "plantuml-lib");
-
-/** Static file inside `root`, or null when the request path leaves it. */
-function resolveInside(root: string, relative: string): string | null {
-  const file = path.resolve(root, relative);
-  return file.startsWith(root + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()
-    ? file
-    : null;
-}
-
-/** Diagram sources must not reach the network, even through images in labels. */
-async function blockForeignRequests(page: Page, origin: string | null): Promise<void> {
-  await page.route(
-    (url) => /^(https?|wss?|ftp):$/.test(url.protocol) && url.origin !== origin,
-    (route) => route.abort(),
-  );
-}
-
-let activeBrowser: Browser | null = null;
-let pagePromise: Promise<Page> | null = null;
-let snapshotPagePromise: Promise<Page> | null = null;
-/** Snapshots share one page, so they run one after another. */
-let snapshotTail: Promise<unknown> = Promise.resolve();
-let bundlePromise: Promise<string> | null = null;
-
-async function buildBundle(): Promise<string> {
-  const outfile = path.join(
-    os.tmpdir(),
-    `code2graph-chrome-render-${process.pid}.js`,
-  );
-  // tsconfig field-based paths: alias "@/..." → PWA src/ (repo root).
-  await build({
-    entryPoints: [ENTRY_PATH],
-    bundle: true,
-    write: true,
-    outfile,
-    platform: "browser",
-    format: "iife",
-    target: "es2020",
-    tsconfig: path.resolve(__dirname, "../tsconfig.json"),
-    // node:zlib — Node-only fallback в plantuml-encode.ts; в браузере не нужен.
-    external: ["node:zlib"],
-    define: {
-      // Глобальные define-флаги PWA-кода (в проде задаются в vite.config.ts).
-      __MERMAID_EXT__: "true",
-      __APP_VERSION__: JSON.stringify(appVersion()),
-      // import.meta.env.* (vite) в браузерном бандле: прод-режим, база "/",
-      "import.meta.env.BASE_URL": '"/"',
-      "import.meta.env.DEV": "false",
-      "import.meta.env.PROD": "true",
-      "import.meta.env": "{}",
-    },
-    logLevel: "silent",
-  });
-  return outfile;
-}
-
-async function createPage(): Promise<Page> {
-  const browser = await chromium.launch({
-    executablePath: findHeadlessShell(),
-    args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
-  });
-  activeBrowser = browser;
-  // A dead browser (crash, OOM kill) must not stay cached: the next render
-  // starts a new one.
-  browser.once("disconnected", () => {
-    if (activeBrowser === browser) {
-      activeBrowser = null;
-      pagePromise = null;
-      snapshotPagePromise = null;
+function findStaticFile(pathname: string): string | null {
+  for (const [prefix, dirs] of STATIC_DIRS) {
+    if (!pathname.startsWith(prefix)) continue;
+    for (const dir of dirs) {
+      const file = path.resolve(dir, decodeURIComponent(pathname.slice(prefix.length)));
+      if (file.startsWith(dir + path.sep) && fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+        return file;
+      }
     }
-  });
-  try {
-    const page = await browser.newPage();
-    // The tab can die on its own while the browser process survives.
-    page.once("crash", () => void browser.close().catch(() => undefined));
-    // D2 browser bundle spawns a Worker from a blob URL, which fails on
-    // about:blank (null origin). Serve a real http origin instead.
-    const server = http.createServer((req, res) => {
-      const vendorMatch = /^\/vendor\/([\w.-]+)$/.exec(req.url ?? "");
-      if (vendorMatch) {
-        const filePath = path.join(
-          repoRoot(),
-          "node_modules",
-          "@plantuml",
-          "core",
-          vendorMatch[1],
-        );
-        if (fs.existsSync(filePath)) {
-          res.setHeader("content-type", "application/javascript");
-          fs.createReadStream(filePath).pipe(res);
-          return;
-        }
-      }
-      // C4, ArchiMate and sprite libraries for `!include` in PlantUML sources.
-      const libMatch = /^\/plantuml-lib\/([^?#]+)/.exec(req.url ?? "");
-      if (libMatch) {
-        const filePath = resolveInside(PLANTUML_LIB_DIR, decodeURIComponent(libMatch[1]));
-        if (!filePath) {
-          res.statusCode = 404;
-          res.end();
-          return;
-        }
-        res.setHeader(
-          "content-type",
-          filePath.endsWith(".js") ? "application/javascript" : "text/plain; charset=utf-8",
-        );
-        fs.createReadStream(filePath).pipe(res);
-        return;
-      }
-      res.setHeader("content-type", "text/html");
-      res.end("<!doctype html><html><head></head><body></body></html>");
-    });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", () => resolve()),
+  }
+  return null;
+}
+
+/** Engines need a real http origin: D2 starts a worker, PlantUML fetches includes. */
+async function startPageServer(): Promise<http.Server> {
+  const server = http.createServer((req, res) => {
+    const { pathname } = new URL(req.url ?? "/", "http://localhost");
+    if (pathname === "/") {
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      res.end(HTML);
+      return;
+    }
+    const file = findStaticFile(pathname);
+    if (!file) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.setHeader(
+      "content-type",
+      `${file.endsWith(".js") ? "text/javascript" : "text/plain"}; charset=utf-8`,
     );
-    const { port } = server.address() as { port: number };
-    browser.once("disconnected", () => server.close());
-    const origin = `http://127.0.0.1:${port}`;
-    await blockForeignRequests(page, origin);
-    await page.goto(`${origin}/`);
-    // viz-global.js ставит window.Viz (Graphviz) — должен грузиться до bundle,
-    // иначе PlantUML fallback на Smetana для dot-диаграмм.
-    await page.addScriptTag({ path: VIZ_GLOBAL_PATH });
-    await page.addScriptTag({
-      content: preparePlantUmlEngine(fs.readFileSync(PLANTUML_SCRIPT_PATH, "utf-8")),
+    fs.createReadStream(file)
+      .on("error", () => res.destroy())
+      .pipe(res);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  return server;
+}
+
+async function startRuntime(): Promise<Runtime> {
+  const [, browser] = await Promise.all([
+    ensureRendererBuild(),
+    chromium.launch({
+      executablePath: findHeadlessShell(),
+      args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"],
+    }),
+  ]);
+  try {
+    const server = await startPageServer();
+    browser.once("disconnected", () => {
+      server.close();
+      server.closeAllConnections();
     });
-    const bundlePath = await (bundlePromise ??= buildBundle());
-    await page.addScriptTag({ path: bundlePath });
-    return page;
+    const { port } = server.address() as { port: number };
+    return { browser, origin: `http://127.0.0.1:${port}`, pages: new Map() };
   } catch (error) {
     await browser.close();
     throw error;
   }
 }
 
-async function getPage(): Promise<Page> {
-  if (!pagePromise) {
-    const created = createPage();
-    pagePromise = created;
-    // A failed launch must not be remembered as the answer for every call.
-    created.catch(() => {
-      if (pagePromise === created) pagePromise = null;
-    });
+async function getRuntime(): Promise<Runtime> {
+  if (!runtimePromise) {
+    const created = startRuntime();
+    runtimePromise = created;
+    const forget = (): void => {
+      if (runtimePromise === created) runtimePromise = null;
+    };
+    // Neither a failed launch nor a dead browser (crash, OOM kill) may stay
+    // cached: the next render starts a new one.
+    created.then(({ browser }) => {
+      browser.once("disconnected", forget);
+      if (!browser.isConnected()) forget();
+    }, forget);
   }
-  return pagePromise;
+  return runtimePromise;
+}
+
+async function openPage({ browser, origin }: Runtime, key: PageKey): Promise<Page> {
+  const page = await browser.newPage();
+  // Diagram sources must not reach the network, even through images in labels.
+  await page.route(
+    (url) => /^(https?|wss?|ftp):$/.test(url.protocol) && url.origin !== origin,
+    (route) => route.abort(),
+  );
+  if (key === "snapshot") {
+    await page.setContent(
+      `<!doctype html><style>*{margin:0;padding:0}body{background:${PREVIEW_BACKGROUND}}img{display:block}</style><img>`,
+    );
+    return page;
+  }
+
+  let loadError = "";
+  page.on("pageerror", (error) => {
+    loadError ||= error.message;
+  });
+  await page.goto(`${origin}/`);
+  if (!(await page.evaluate(() => "__render" in globalThis))) {
+    throw new Error(`renderer failed to load: ${loadError || "no entry script"}`);
+  }
+  return page;
+}
+
+async function getPage(runtime: Runtime, key: PageKey): Promise<Page> {
+  const existing = runtime.pages.get(key);
+  if (existing) return existing;
+
+  const created = openPage(runtime, key);
+  runtime.pages.set(key, created);
+  const forget = (): void => {
+    if (runtime.pages.get(key) === created) runtime.pages.delete(key);
+  };
+  created.then((page) => {
+    page.once("close", forget);
+    // The tab can die on its own while the browser process survives.
+    page.once("crash", () => {
+      forget();
+      void page.close().catch(() => undefined);
+    });
+  }, forget);
+  return created;
 }
 
 function isClosedTargetError(error: unknown): boolean {
@@ -243,56 +221,81 @@ function isClosedTargetError(error: unknown): boolean {
   );
 }
 
-async function evaluateRender(
+/** Runs a task in a tab; a tab that does not answer in time is thrown away. */
+async function runOnPage<T>(
+  key: PageKey,
+  timeoutMs: number,
+  task: (page: Page) => Promise<T>,
+): Promise<T> {
+  const page = await getPage(await getRuntime(), key);
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`${key} render timed out after ${timeoutMs}ms`));
+      void page.close().catch(() => undefined);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([task(page), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Repeats a task once when the browser or its tab died under it. */
+async function runWithRecovery<T>(
+  key: PageKey,
+  timeoutMs: number,
+  task: (page: Page) => Promise<T>,
+): Promise<T> {
+  try {
+    return await runOnPage(key, timeoutMs, task);
+  } catch (error) {
+    if (!isClosedTargetError(error)) throw error;
+    return runOnPage(key, timeoutMs, task);
+  }
+}
+
+/**
+ * Renders a diagram to SVG in the shared headless Chromium. The browser is
+ * launched lazily and kept warm between calls; on crash it is recreated.
+ */
+export async function renderChromeSvg(
   type: ChromeDiagramType,
   source: string,
-  dark: boolean,
+  options: ChromeRenderOptions = {},
 ): Promise<string> {
-  const page = await getPage();
-  const outcome = await page.evaluate(
-    ({ type, source, dark }) =>
-      (
-        globalThis as unknown as {
-          __render: (
-            t: string,
-            s: string,
-            d: boolean,
-          ) => Promise<{ svg: string } | { error: string }>;
-        }
-      ).__render(type, source, dark),
-    { type, source, dark },
+  const input = { type, source, dark: Boolean(options.dark) };
+  const outcome = await runWithRecovery(
+    PAGE_BY_TYPE[type],
+    options.timeoutMs ?? RENDER_TIMEOUT_MS,
+    (page) =>
+      page.evaluate(
+        ({ type, source, dark }) =>
+          (
+            globalThis as unknown as {
+              __render: (
+                t: string,
+                s: string,
+                d: boolean,
+              ) => Promise<{ svg: string } | { error: string }>;
+            }
+          ).__render(type, source, dark),
+        input,
+      ),
   );
   if ("error" in outcome) throw new Error(outcome.error);
+  if (typeof outcome.svg !== "string" || !outcome.svg.includes("<svg")) {
+    throw new Error(`${type} renderer did not return an SVG image`);
+  }
   return outcome.svg;
 }
 
-async function getSnapshotPage(): Promise<Page> {
-  await getPage();
-  const browser = activeBrowser;
-  if (!browser) throw new Error("browser has been closed");
-  if (!snapshotPagePromise) {
-    const created = (async () => {
-      const page = await browser.newPage();
-      await blockForeignRequests(page, null);
-      await page.setContent(
-        `<!doctype html><style>*{margin:0;padding:0}body{background:${PREVIEW_BACKGROUND}}img{display:block}</style><img>`,
-      );
-      return page;
-    })();
-    snapshotPagePromise = created;
-    created.catch(() => {
-      if (snapshotPagePromise === created) snapshotPagePromise = null;
-    });
-  }
-  return snapshotPagePromise;
-}
-
-async function takeSnapshot(svg: string): Promise<Uint8Array> {
+async function takeSnapshot(page: Page, svg: string): Promise<Uint8Array> {
   const size = svgNaturalSize(svg);
   const scale = previewScale(size);
   const width = Math.max(1, Math.round(size.width * scale));
   const height = Math.max(1, Math.round(size.height * scale));
-  const page = await getSnapshotPage();
   await page.setViewportSize({ width, height });
   // An SVG inside <img> runs no scripts and loads no external resources.
   await page.evaluate(
@@ -318,43 +321,24 @@ async function takeSnapshot(svg: string): Promise<Uint8Array> {
  * `foreignObject`, which the in-process rasterizer silently drops.
  */
 export async function snapshotSvg(svg: string): Promise<Uint8Array> {
-  const run = snapshotTail.then(() => takeSnapshot(svg));
+  const run = snapshotTail.then(() =>
+    runWithRecovery("snapshot", RENDER_TIMEOUT_MS, (page) => takeSnapshot(page, svg)),
+  );
   snapshotTail = run.catch(() => undefined);
   return run;
 }
 
-/**
- * Renders a diagram to SVG in the shared headless Chromium. The browser is
- * launched lazily and kept warm between calls; on crash it is recreated.
- */
-export async function renderChromeSvg(
-  type: ChromeDiagramType,
-  source: string,
-  options: ChromeRenderOptions = {},
-): Promise<string> {
-  const dark = Boolean(options.dark);
-  let svg: string;
-  try {
-    svg = await evaluateRender(type, source, dark);
-  } catch (error) {
-    if (!isClosedTargetError(error)) throw error;
-    // The browser died under this render: once more on a fresh one.
-    await closeChromeRenderer();
-    svg = await evaluateRender(type, source, dark);
-  }
-  if (typeof svg !== "string" || !svg.includes("<svg")) {
-    throw new Error(`${type} renderer did not return an SVG image`);
-  }
-  return svg;
+/** Starts the browser ahead of the first request. Never fails: rendering reports errors. */
+export async function warmUpChromeRenderer(): Promise<void> {
+  await Promise.allSettled(
+    WARM_UP_SOURCES.map(async ([type, source]) => snapshotSvg(await renderChromeSvg(type, source))),
+  );
 }
 
 /** Closes the shared browser. Used by tests and process shutdown. */
 export async function closeChromeRenderer(): Promise<void> {
-  const browser = activeBrowser;
-  activeBrowser = null;
-  pagePromise = null;
-  snapshotPagePromise = null;
-  if (browser) {
-    await browser.close().catch(() => undefined);
-  }
+  const closing = runtimePromise;
+  runtimePromise = null;
+  const runtime = await closing?.catch(() => null);
+  await runtime?.browser.close().catch(() => undefined);
 }
