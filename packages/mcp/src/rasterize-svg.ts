@@ -1,6 +1,7 @@
 import { Resvg } from "@resvg/resvg-js";
 import { DiagramImageError } from "./diagram-image-error.js";
-import { PREVIEW_BACKGROUND, PREVIEW_WIDTH_PX } from "./render-limits.js";
+import { previewScale } from "./preview-size.js";
+import { PREVIEW_BACKGROUND } from "./render-limits.js";
 
 export function rasterizeSvg(svg: string): Uint8Array {
   if (!svg.includes("<svg")) {
@@ -8,8 +9,9 @@ export function rasterizeSvg(svg: string): Uint8Array {
   }
 
   try {
+    const natural = new Resvg(svg, { font: { loadSystemFonts: false } });
     const image = new Resvg(svg, {
-      fitTo: { mode: "width", value: PREVIEW_WIDTH_PX },
+      fitTo: { mode: "zoom", value: previewScale(natural.width, natural.height) },
       background: PREVIEW_BACKGROUND,
       font: { loadSystemFonts: true },
     });

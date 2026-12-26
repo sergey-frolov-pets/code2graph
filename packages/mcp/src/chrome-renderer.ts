@@ -5,6 +5,9 @@ import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import http from "node:http";
+import { findPlantUmlError } from "./plantuml-error.js";
+import { previewScale } from "./preview-size.js";
+import { PREVIEW_BACKGROUND } from "./render-limits.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,6 +56,26 @@ const PLANTUML_SCRIPT_PATH = path.join(
   "core",
   "plantuml.js",
 );
+
+const PLANTUML_LIB_ROUTE = "/plantuml-lib/";
+const PLANTUML_LIB_DIR = path.join(repoRoot(), "public", "plantuml-lib");
+
+/** Файл библиотеки PlantUML для адреса страницы; null, если адрес не из неё. */
+function plantUmlLibFile(requestUrl: string): string | null {
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(requestUrl, "http://localhost").pathname);
+  } catch {
+    return null;
+  }
+  if (!pathname.startsWith(PLANTUML_LIB_ROUTE)) return null;
+  const file = path.resolve(PLANTUML_LIB_DIR, pathname.slice(PLANTUML_LIB_ROUTE.length));
+  return file.startsWith(PLANTUML_LIB_DIR + path.sep) ? file : null;
+}
+
+function isFile(file: string): boolean {
+  return fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+}
 
 // Аналог preparePlantUmlEngine из scripts/lib/single-html-core.mjs:
 // plantuml.js экспортирует через ESM-экспорт — в браузере без модулей заменяем на global.
@@ -104,7 +127,8 @@ async function buildBundle(): Promise<string> {
     external: ["node:zlib"],
     define: {
       // Глобальные define-флаги PWA-кода (в проде задаются в vite.config.ts).
-      __MERMAID_EXT__: "false",
+      // Свои типы Mermaid включены, как на сайте: get_syntax их описывает.
+      __MERMAID_EXT__: "true",
       // import.meta.env.* (vite) в браузерном бандле: прод-режим, база "/",
       "import.meta.env.BASE_URL": '"/"',
       "import.meta.env.DEV": "false",
@@ -150,6 +174,20 @@ async function createPage(): Promise<Page> {
           fs.createReadStream(filePath).pipe(res);
           return;
         }
+      }
+      if (req.url?.startsWith(PLANTUML_LIB_ROUTE)) {
+        const libFile = plantUmlLibFile(req.url);
+        if (!libFile || !isFile(libFile)) {
+          res.statusCode = 404;
+          res.end();
+          return;
+        }
+        res.setHeader(
+          "content-type",
+          libFile.endsWith(".js") ? "application/javascript" : "text/plain; charset=utf-8",
+        );
+        fs.createReadStream(libFile).pipe(res);
+        return;
       }
       res.setHeader("content-type", "text/html");
       res.end("<!doctype html><html><head></head><body></body></html>");
@@ -211,6 +249,25 @@ async function evaluateRender(
   );
 }
 
+/** Runs a browser step; if the browser died under it, once more on a fresh one. */
+async function withBrowserRetry<T>(step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    if (!isClosedTargetError(error)) throw error;
+    await closeChromeRenderer();
+    return step();
+  }
+}
+
+/** Strips Playwright's prefix and the page stack: only the message is useful. */
+function pageErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message
+    .replace(/^page\.evaluate: (?:\w*Error: )?/, "")
+    .replace(/\n\s+at [\s\S]*$/, "");
+}
+
 /**
  * Renders a diagram to SVG in the shared headless Chromium. The browser is
  * launched lazily and kept warm between calls; on crash it is recreated.
@@ -220,20 +277,90 @@ export async function renderChromeSvg(
   source: string,
   options: ChromeRenderOptions = {},
 ): Promise<string> {
-  const dark = Boolean(options.dark);
   let svg: string;
   try {
-    svg = await evaluateRender(type, source, dark);
+    svg = await withBrowserRetry(() =>
+      evaluateRender(type, source, Boolean(options.dark)),
+    );
   } catch (error) {
-    if (!isClosedTargetError(error)) throw error;
-    // The browser died under this render: once more on a fresh one.
-    await closeChromeRenderer();
-    svg = await evaluateRender(type, source, dark);
+    throw new Error(pageErrorMessage(error));
   }
   if (typeof svg !== "string" || !svg.includes("<svg")) {
     throw new Error(`${type} renderer did not return an SVG image`);
   }
+  if (type === "plantuml") {
+    const plantUmlError = findPlantUmlError(svg, source);
+    if (plantUmlError) throw new Error(plantUmlError);
+  }
   return svg;
+}
+
+/**
+ * Puts the SVG on the page as an <img>: scripts and external resources inside
+ * it stay disabled, while foreignObject labels are drawn. Returns its size.
+ */
+async function placeSvg(
+  page: Page,
+  svg: string,
+): Promise<{ width: number; height: number }> {
+  return page.evaluate(async (text) => {
+    const parser = new DOMParser();
+    let root: Element | null = parser.parseFromString(text, "image/svg+xml").documentElement;
+    if (root.localName !== "svg" || root.querySelector("parsererror")) {
+      // HTML labels may carry markup that is not valid XML, such as <br>.
+      root = parser.parseFromString(text, "text/html").querySelector("svg");
+    }
+    if (!root) throw new Error("no <svg> element to draw");
+
+    const svgRoot = root;
+    // No named functions here: tsx wraps them in a helper the page lacks.
+    let [width, height] = ["width", "height"].map((name) =>
+      Number(
+        /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/.exec(svgRoot.getAttribute(name) ?? "")?.[1] ?? 0,
+      ),
+    );
+    const box = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+    if (!(width > 0 && height > 0)) {
+      width = box[2];
+      height = box[3];
+    }
+    if (!(width > 0 && height > 0)) throw new Error("SVG has no size");
+    if (box.length !== 4) root.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    root.setAttribute("width", String(width));
+    root.setAttribute("height", String(height));
+
+    const image = document.createElement("img");
+    image.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh";
+    image.src = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(root)], { type: "image/svg+xml" }),
+    );
+    await image.decode();
+    document.body.append(image);
+    return { width, height };
+  }, svg);
+}
+
+/** Draws an SVG to PNG in the shared Chromium, within the preview limits. */
+export async function renderChromePng(svg: string): Promise<Uint8Array> {
+  return withBrowserRetry(async () => {
+    const browser = (await getPage()).context().browser();
+    if (!browser) throw new Error("browser has been closed");
+    const page = await browser.newPage();
+    try {
+      await page.setContent(
+        `<!doctype html><body style="margin:0;background:${PREVIEW_BACKGROUND}"></body>`,
+      );
+      const { width, height } = await placeSvg(page, svg);
+      const scale = previewScale(width, height);
+      await page.setViewportSize({
+        width: Math.max(1, Math.floor(width * scale)),
+        height: Math.max(1, Math.floor(height * scale)),
+      });
+      return await page.screenshot({ type: "png" });
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  });
 }
 
 /** Closes the shared browser. Used by tests and process shutdown. */

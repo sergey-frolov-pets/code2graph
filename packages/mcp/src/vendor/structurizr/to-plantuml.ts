@@ -4,7 +4,7 @@ import type {
   StructurizrRelationship,
   StructurizrView,
   StructurizrWorkspace,
-} from "@/services/structurizr/parse-dsl";
+} from "./parse-dsl.js";
 import { LocalizedAppError } from "./localized-app-error.js";
 import { C4_INCLUDE_PATHS } from "../plantuml-include.js";
 

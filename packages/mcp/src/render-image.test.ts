@@ -20,6 +20,7 @@ function createDeps(
     renderGraphmlSvg: () => "<svg></svg>",
     renderWiremarkSvg: () => "<svg></svg>",
     rasterizeSvg: () => PNG_BYTES,
+    renderChromePng: async () => PNG_BYTES,
     ...extras,
   };
 }
@@ -69,13 +70,14 @@ describe("renderDiagramImage (local only)", () => {
     assert.equal(image.svg, undefined);
   });
 
-  it("rasterizes mermaid locally and keeps the SVG original", async () => {
+  it("draws mermaid PNG in the browser and keeps the SVG original", async () => {
     let rasterized = "";
     const deps = createDeps(undefined, {
-      rasterizeSvg: (svg) => {
+      renderChromePng: async (svg) => {
         rasterized = svg;
         return PNG_BYTES;
       },
+      rasterizeSvg: () => assert.fail("resvg drops foreignObject labels"),
     });
     const image = await renderDiagramImage("mermaid", "flowchart LR\n  A-->B", deps);
     assert.equal(rasterized, SVG_TEXT);

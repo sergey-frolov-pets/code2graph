@@ -1,9 +1,12 @@
+import { enMessages, formatMessage } from "@/locales/messages";
+
+/** В Node нет словаря интерфейса: сразу кладёт в message английский текст. */
 export class LocalizedAppError extends Error {
   constructor(
-    public key: string,
-    public params: Record<string, string> = {},
+    public messageKey: string,
+    public messageParams: Record<string, string | number> = {},
   ) {
-    super(key + (Object.keys(params).length ? " " + JSON.stringify(params) : ""));
+    super(formatMessage((enMessages as Record<string, string>)[messageKey] ?? messageKey, messageParams));
     this.name = "LocalizedAppError";
   }
 }

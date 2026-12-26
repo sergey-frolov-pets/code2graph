@@ -2,7 +2,7 @@ import { unwrapStructurizrSource } from "@shared/structurizr-source";
 import {
   parseStructurizr,
   StructurizrParseError,
-} from "@/services/structurizr/parse-dsl";
+} from "./parse-dsl.js";
 import type { SyntaxCheckResult } from "@/utils/plantuml-syntax";
 
 export async function validateStructurizrSyntax(

@@ -4,7 +4,7 @@ import {
   StructurizrParseError,
   type Token,
   type TokenKind,
-} from "@/services/structurizr/dsl-types";
+} from "./dsl-types.js";
 
 export function tokenize(source: string): Token[] {
   const tokens: Token[] = [];

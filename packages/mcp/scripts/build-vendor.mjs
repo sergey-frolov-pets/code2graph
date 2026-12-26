@@ -41,6 +41,7 @@ for (const name of ST_FILES) {
     .replace(/from "@\/utils\/localized-app-error"/g, 'from "./localized-app-error.js"')
     .replace(/from "@\/utils\/plantuml-include"/g, 'from "../plantuml-include.js"')
     .replace(/from "@\/utils\/plantuml-source"/g, 'from "../plantuml-source.js"')
+    .replace(/from "@\/services\/structurizr\/([\w-]+)"/g, 'from "./$1.js"')
     .replace(/from "\.\/dsl-lexer"/g, 'from "./dsl-lexer.js"')
     .replace(/from "\.\/dsl-types"/g, 'from "./dsl-types.js"')
     .replace(/from "\.\/to-plantuml"/g, 'from "./to-plantuml.js"')
@@ -54,12 +55,15 @@ await writeFile(
 );
 await writeFile(
   path.join(ST, "localized-app-error.ts"),
-  `export class LocalizedAppError extends Error {
+  `import { enMessages, formatMessage } from "@/locales/messages";
+
+/** В Node нет словаря интерфейса: сразу кладёт в message английский текст. */
+export class LocalizedAppError extends Error {
   constructor(
-    public key: string,
-    public params: Record<string, string> = {},
+    public messageKey: string,
+    public messageParams: Record<string, string | number> = {},
   ) {
-    super(key + (Object.keys(params).length ? " " + JSON.stringify(params) : ""));
+    super(formatMessage((enMessages as Record<string, string>)[messageKey] ?? messageKey, messageParams));
     this.name = "LocalizedAppError";
   }
 }
@@ -83,7 +87,7 @@ let includeNode = plantumlInclude
   // Заменяем логику на Node-версию: include → чтение с диска
   .replace(
     /async function fetchIncludeContent[\s\S]*?\n\}/,
-    `async function fetchIncludeContent(url) {
+    `async function fetchIncludeContent(url: string): Promise<string> {
   const rel = url.replace(/^.*\\/\\/plantuml-lib\\//, "plantuml-lib/");
   const file = path.join(__dirname, "plantuml-lib", rel);
   const cached = includeCache.get(url);
@@ -95,7 +99,9 @@ let includeNode = plantumlInclude
 }`,
   )
   // network guard и window-зависимости не нужны в Node
-  .replace(/isBundledPlantUmlLibraryUrl|offlineRenderPageHref/g, "nodeIncludeGuard");
+  .replace(/,?\s*\bpageHref(?:: string)?,/g, ",")
+  .replace("fetchIncludeContent(includeUrl, pageHref)", "fetchIncludeContent(includeUrl)")
+  .replace(/\n\s*offlineRenderPageHref\(\),/, "");
 // ensureDiagramWrapper и прочие утилиты остаются.
 await writeFile(
   path.join(OUT_DIR, "plantuml-include.ts"),
@@ -105,14 +111,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-// Заглушка вместо guard'а из PWA (в Node нет window/fetch по https).
-function nodeIncludeGuard(url) {
-  if (/^https?:\\/\\//i.test(url) && !url.includes("localhost")) {
-    throw new Error("Remote includes are not allowed: " + url);
-  }
-  return true;
-}
 
 ${includeNode}
 `,
