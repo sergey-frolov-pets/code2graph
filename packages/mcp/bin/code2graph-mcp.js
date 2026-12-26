@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const tsxCli = require.resolve("tsx/cli");
 const child = spawn(
   process.execPath,
-  [tsxCli, join(here, "../src/index.ts")],
+  [tsxCli, "--tsconfig", join(here, "../tsconfig.json"), join(here, "../src/index.ts")],
   { stdio: "inherit" },
 );
 
