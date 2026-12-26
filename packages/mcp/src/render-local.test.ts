@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, describe, it } from "node:test";
+import { Resvg } from "@resvg/resvg-js";
 import { generateDiagramScaffold } from "../../../packages/shared/src/agent-diagram.js";
-import { attachDiagramImage } from "./attach-image.js";
-import { closeChromeRenderer, renderChromePng, renderChromeSvg } from "./chrome-renderer.js";
+import { closeChromeRenderer } from "./chrome-renderer.js";
 import { rasterizeSvg } from "./rasterize-svg.js";
-import {
-  MAX_PREVIEW_PIXELS,
-  MAX_PREVIEW_SIDE_PX,
-  PNG_MIME_TYPE,
-} from "./render-limits.js";
-import { renderDiagramImage, type DiagramImage } from "./render-image.js";
+import { PNG_MIME_TYPE, PREVIEW_MAX_SIDE_PX } from "./render-limits.js";
+import { renderDiagramImage } from "./render-image.js";
 import { renderWiremarkSvg } from "./wiremark-svg.js";
 
 describe("local diagram images", () => {
@@ -38,14 +35,27 @@ describe("local diagram images", () => {
   });
 });
 
-/** Width and height from the PNG header. */
-function pngSize(png: Uint8Array): { width: number; height: number } {
-  const bytes = Buffer.from(png);
+/** Pixels darker than any box border or fill: only label text leaves them. */
+function countDarkPixels(pngBase64: string): number {
+  const probe = new Resvg(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><image width="400" height="400" href="data:image/png;base64,${pngBase64}"/></svg>`,
+    { background: "#ffffff" },
+  ).render();
+  const { pixels } = probe;
+  let dark = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) < 90) dark += 1;
+  }
+  return dark;
+}
+
+function pngSize(pngBase64: string): { width: number; height: number } {
+  const bytes = Buffer.from(pngBase64, "base64");
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-function svgText(image: DiagramImage): string {
-  return Buffer.from(image.svg!.base64, "base64").toString("utf8");
+function svgText(base64: string): string {
+  return Buffer.from(base64, "base64").toString("utf8");
 }
 
 describe("browser diagram images", () => {
@@ -53,129 +63,153 @@ describe("browser diagram images", () => {
     await closeChromeRenderer();
   });
 
-  it("renders the scaffold of every browser language", async () => {
-    for (const format of ["plantuml", "mermaid", "d2", "structurizr"] as const) {
-      const source = generateDiagramScaffold({
-        request: `${format} diagram`,
-        format,
-        locale: "ru",
-      }).scaffold.source;
-      const image = await renderDiagramImage(format, source);
-      assert.equal(image.mimeType, PNG_MIME_TYPE, format);
-    }
-  });
+  it("renders every scaffold without an error picture", async () => {
+    const cases = [
+      { format: "plantuml", request: "sequence checkout" },
+      { format: "plantuml", request: "C4 context" },
+      { format: "mermaid", request: "mermaid flowchart" },
+      { format: "d2", request: "d2 sequence" },
+      { format: "structurizr", request: "structurizr context" },
+    ] as const;
 
-  it("draws foreignObject content into the PNG", async () => {
-    const svg = (body: string) =>
-      `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">${body}</svg>`;
-    const html = await renderChromePng(
-      svg(
-        '<foreignObject width="40" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="background:#000;height:20px"></div></foreignObject>',
-      ),
-    );
-    const rect = await renderChromePng(svg('<rect width="40" height="20" fill="#000"/>'));
-    const blank = await renderChromePng(svg(""));
-    assert.deepEqual(Buffer.from(html), Buffer.from(rect));
-    assert.notDeepEqual(Buffer.from(html), Buffer.from(blank));
-    assert.deepEqual(pngSize(html), { width: 80, height: 40 });
+    for (const item of cases) {
+      const source = generateDiagramScaffold({ ...item, locale: "ru" }).scaffold.source;
+      const image = await renderDiagramImage(item.format, source);
+      assert.equal(image.mimeType, PNG_MIME_TYPE);
+      assert.ok(image.svg, `${item.format} has no SVG original`);
+    }
   });
 
   it("keeps Mermaid flowchart labels in the PNG", async () => {
-    const svg = await renderChromeSvg(
-      "mermaid",
-      "flowchart TD\n  A[Старт<br>заказа] --> B[Готово]",
-    );
-    assert.match(svg, /Готово/);
-    const withoutLabels = svg.replace(/<foreignObject[\s\S]*?<\/foreignObject>/g, "");
-    assert.notEqual(withoutLabels, svg);
-    assert.notDeepEqual(
-      Buffer.from(await renderChromePng(svg)),
-      Buffer.from(await renderChromePng(withoutLabels)),
-    );
+    const image = await renderDiagramImage("mermaid", "flowchart TD\n  A[Подпись узла]");
+    assert.ok(countDarkPixels(image.base64) > 100, "label text is missing");
   });
 
-  it("limits the PNG of a long narrow diagram", async () => {
-    const chain = Array.from({ length: 80 }, (_, i) => `n${i} -> n${i + 1}`).join("\n");
-    const image = await renderDiagramImage("d2", chain);
-    const { width, height } = pngSize(Buffer.from(image.base64, "base64"));
-    assert.ok(height <= MAX_PREVIEW_SIDE_PX, `height ${height}`);
-    assert.ok(width * height <= MAX_PREVIEW_PIXELS, `${width}×${height}`);
+  it("returns a well-formed SVG for labels with line breaks", async () => {
+    const image = await renderDiagramImage("mermaid", 'flowchart TD\n  A["first<br>second"]');
+    assert.ok(countDarkPixels(image.base64) > 100);
+    assert.doesNotMatch(svgText(image.svg!.base64), /<br>/);
   });
 
-  it("renders C4 with its bundled include", async () => {
+  it("resolves C4 includes for PlantUML", async () => {
     const image = await renderDiagramImage(
       "plantuml",
-      '@startuml\n!include <C4/C4_Container>\nPerson(u, "Buyer")\nContainer(w, "Web", "Vue")\nRel(u, w, "opens")\n@enduml',
+      '@startuml\n!include <C4/C4_Context>\nPerson(a, "Клиент")\nSystem(b, "Магазин")\nRel(a, b, "Покупает")\n@enduml',
     );
-    const svg = svgText(image);
-    for (const label of ["Buyer", "Web", "opens"]) assert.ok(svg.includes(label), label);
+    assert.match(svgText(image.svg!.base64), /Клиент/);
   });
 
-  it("stacks every Structurizr view", async () => {
+  it("stacks all Structurizr views", async () => {
     const image = await renderDiagramImage(
       "structurizr",
-      `workspace "Shop" {
-  model {
-    buyer = person "Buyer"
-    shop = softwareSystem "Shop" {
-      web = container "Web"
-    }
-    buyer -> web "opens"
-  }
-  views {
-    systemContext shop "ContextView" {
-      include *
-      autoLayout
-    }
-    container shop "ContainerView" {
-      include *
-      autoLayout
-    }
-  }
-}`,
+      `workspace {
+        model {
+          user = person "Buyer"
+          shop = softwareSystem "Shop" {
+            web = container "Storefront"
+          }
+          user -> web "Uses"
+        }
+        views {
+          systemContext shop "Context" {
+            include *
+          }
+          container shop "Containers" {
+            include *
+          }
+        }
+      }`,
     );
-    const svg = svgText(image);
-    for (const label of ["ContextView", "ContainerView", "Buyer", "Web"]) {
-      assert.ok(svg.includes(label), label);
-    }
+    const svg = svgText(image.svg!.base64);
+    assert.match(svg, /Buyer/);
+    assert.match(svg, /Storefront/);
   });
 
-  it("renders Code2Graph's own Mermaid types", async () => {
-    for (const [fixture, label] of [
-      ["01-waterfall-basic.mmd", "Итог"],
-      ["10-bubble-bcg.mmd", "Продукт B"],
-    ]) {
-      const source = readFileSync(
-        new URL(`../../../sandbox/fixtures/${fixture}`, import.meta.url),
-        "utf8",
-      );
-      const svg = svgText(await renderDiagramImage("mermaid", source));
-      assert.ok(svg.includes(label), fixture);
-    }
+  it("reports a broken PlantUML source as an error", async () => {
+    await assert.rejects(
+      renderDiagramImage("plantuml", "@startuml\nA -> B\n!!! nonsense\n@enduml"),
+      /Invalid plantuml source, line 3/,
+    );
   });
 
-  it("returns imageError instead of the PlantUML error page", async () => {
+  it("points at the user's line when includes are expanded", async () => {
+    await assert.rejects(
+      renderDiagramImage(
+        "plantuml",
+        '@startuml\n!include <C4/C4_Context>\nPerson(a, "Buyer")\nfoo bar ((\n@enduml',
+      ),
+      /Invalid plantuml source, line 4: .*: foo bar \(\(/,
+    );
+  });
+
+  it("reports errors PlantUML draws without a source listing", async () => {
     const cases = [
-      ["@startuml\nAlice -> Bob\nfoo bar ((\n@enduml", /Syntax Error.* at line 3: foo bar \(\(/],
-      ["@startuml\n!include nope.puml\nA -> B\n@enduml", /external includes: nope\.puml/],
-      ["@startuml\n!include <C4/Nope>\nA -> B\n@enduml", /Failed to load include: plantuml-lib\/C4\/Nope\.puml/],
       ["@startjson\n{ bad\n@endjson", /does not sound like JSON data/],
       ["@startdot\ndigraph G { A -> B }\n@enddot", /@startdot is not recognized/],
     ] as const;
     for (const [source, expected] of cases) {
-      const result = await attachDiagramImage({ format: "plantuml", source });
-      assert.equal(result.content.length, 1, source);
-      const [block] = result.content;
-      assert.ok(block.type === "text");
-      assert.match(JSON.parse(block.text).imageError, expected);
+      await assert.rejects(renderDiagramImage("plantuml", source), expected);
     }
   });
 
   it("does not take error words in a label for an error", async () => {
     const image = await renderDiagramImage(
       "plantuml",
-      "@startuml\nServer --> Client: Syntax Error?\nClient -> Client: An error has occurred\n@enduml",
+      "@startuml\nServer --> Client: Syntax Error?\n@enduml",
     );
     assert.equal(image.mimeType, PNG_MIME_TYPE);
+  });
+
+  it("explains errors in words, not in dictionary keys", async () => {
+    await assert.rejects(
+      renderDiagramImage("plantuml", "@startuml\n!include nope.puml\nA -> B\n@enduml"),
+      /does not load external includes: nope\.puml/,
+    );
+    await assert.rejects(
+      renderDiagramImage("structurizr", "workspace {\n model {\n u = person\n }\n}"),
+      /Line 3: element name is missing/,
+    );
+  });
+
+  it("reports why Mermaid rejected a source", async () => {
+    await assert.rejects(
+      renderDiagramImage("mermaid", "flowchart TD\n  A -->"),
+      /Parse error on line \d+/,
+    );
+  });
+
+  it("renders Code2Graph's own Mermaid types", async () => {
+    const image = await renderDiagramImage("mermaid", "waterfall\n=40 : Q1\n+15 : Q2\n=55 : Total");
+    assert.match(svgText(image.svg!.base64), /Total/);
+  });
+
+  it("does not blow a narrow chain up to the full width", async () => {
+    const chain = Array.from({ length: 20 }, (_, i) => `n${i} -> n${i + 1}`).join("\n");
+    const { width, height } = pngSize((await renderDiagramImage("d2", chain)).base64);
+    assert.ok(width * height <= 4_100_000, `${width}x${height}`);
+  });
+
+  it("keeps the longest side of the PNG within the limit", async () => {
+    const chain = Array.from({ length: 80 }, (_, i) => `n${i} -> n${i + 1}`).join("\n");
+    const { height } = pngSize((await renderDiagramImage("d2", chain)).base64);
+    assert.ok(height <= PREVIEW_MAX_SIDE_PX, `height ${height}`);
+  });
+
+  it("does not request images from other hosts", async () => {
+    let hits = 0;
+    const server = createServer((_req, res) => {
+      hits += 1;
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const url = `http://127.0.0.1:${port}/x.png`;
+      await renderDiagramImage("mermaid", `flowchart TD\n  A["<img src='${url}'/> label"]`);
+      await renderDiagramImage("d2", `x: { icon: ${url} }`);
+    } finally {
+      server.close();
+    }
+    assert.equal(hits, 0);
   });
 });

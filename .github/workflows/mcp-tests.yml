@@ -2,21 +2,18 @@ name: MCP tests
 
 on:
   pull_request:
-  push:
-    branches:
-      - main
+    paths:
+      - "packages/**"
+      - "src/**"
+      - "package-lock.json"
+      - ".github/workflows/mcp-tests.yml"
 
 permissions:
   contents: read
 
-concurrency:
-  group: mcp-tests-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,13 +21,13 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: |
             package-lock.json
             packages/mcp/package-lock.json
 
-      # MCP берёт движки диаграмм и playwright-core из корневых пакетов.
+      # The renderer bundles the editor engines, so it needs the root packages too.
       - name: Install dependencies
         run: npm ci && npm ci --prefix packages/mcp
 
@@ -38,7 +35,7 @@ jobs:
         run: npm --prefix packages/mcp run typecheck
 
       - name: Install headless Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
 
-      - name: Run tests
-        run: npm --prefix packages/mcp test
+      - name: Run MCP tests
+        run: npm --prefix packages/mcp run test

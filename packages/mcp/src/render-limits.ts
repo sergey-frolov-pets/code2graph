@@ -4,13 +4,17 @@ export const RENDER_TIMEOUT_MS = 20_000;
 /** Reject rendered payloads larger than this so a tool result stays usable. */
 export const MAX_RENDER_BYTES = 4_000_000;
 
-/** PNG previews are drawn at up to this scale, within the two limits below. */
-export const MAX_PREVIEW_SCALE = 2;
+/** Widest PNG preview. */
+export const PREVIEW_WIDTH_PX = 1_200;
 
-export const MAX_PREVIEW_PIXELS = 4_000_000;
+/** Small diagrams are enlarged at most this many times. */
+export const PREVIEW_MAX_SCALE = 2;
 
-/** Longer sides are refused by image consumers and by the browser itself. */
-export const MAX_PREVIEW_SIDE_PX = 8_000;
+/** Pixel budget of a preview: keeps tall diagrams fast and light. */
+export const PREVIEW_MAX_PIXELS = 4_000_000;
+
+/** Claude and other image consumers refuse a longer side. */
+export const PREVIEW_MAX_SIDE_PX = 8_000;
 
 export const PREVIEW_BACKGROUND = "#ffffff";
 

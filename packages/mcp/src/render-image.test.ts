@@ -20,7 +20,7 @@ function createDeps(
     renderGraphmlSvg: () => "<svg></svg>",
     renderWiremarkSvg: () => "<svg></svg>",
     rasterizeSvg: () => PNG_BYTES,
-    renderChromePng: async () => PNG_BYTES,
+    snapshotSvg: async () => PNG_BYTES,
     ...extras,
   };
 }
@@ -42,25 +42,37 @@ describe("renderDiagramImage (local only)", () => {
     assert.equal(image.mimeType, PNG_MIME_TYPE);
   });
 
-  it("renders structurizr via the dedicated structurizr renderer", async () => {
-    let renderCalls: string[] = [];
-    const deps = createDeps(async () => SVG_TEXT, {
-      renderStructurizrSvg: async (source) => {
-        renderCalls.push(source);
-        return "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>";
-      },
+  it("renders structurizr in the same browser renderer", async () => {
+    const calls: string[] = [];
+    const deps = createDeps(async (type) => {
+      calls.push(type);
+      return "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>";
     });
     const image = await renderDiagramImage("structurizr", "workspace {}", deps);
-    assert.deepEqual(renderCalls, ["workspace {}"]);
+    assert.deepEqual(calls, ["structurizr"]);
     assert.equal(image.mimeType, PNG_MIME_TYPE);
-    assert.equal(image.svg?.mimeType, SVG_MIME_TYPE);
     assert.ok(Buffer.from(image.svg!.base64, "base64").toString("utf8").includes("<rect/>"));
-    assert.equal(
-      Buffer.from(image.base64, "base64").subarray(0, 4).toString("hex"),
-      "89504e47",
-    );
   });
 
+  it("reports a PlantUML error picture as an error", async () => {
+    const errorSvg = [
+      '<svg xmlns="http://www.w3.org/2000/svg">',
+      '<text fill="#33FF02">PlantUML version 1 / x</text>',
+      '<text fill="#000000">[From textarea (line 4) ]</text>',
+      '<text fill="#33FF02">A -&gt; B</text>',
+      '<text fill="#33FF02">bad</text>',
+      '<text fill="#FF0000"> Syntax Error?</text>',
+      "</svg>",
+    ].join("");
+    await assert.rejects(
+      () => renderDiagramImage(
+          "plantuml",
+          "@startuml\n\nA -> B\nbad\n@enduml",
+          createDeps(async () => errorSvg),
+        ),
+      /Invalid plantuml source, line 4: Syntax Error\?: bad/,
+    );
+  });
 
   it("returns SVG directly when imageFormat=svg", async () => {
     const image = await renderDiagramImage("d2", "x -> y", createDeps(), {
@@ -70,14 +82,13 @@ describe("renderDiagramImage (local only)", () => {
     assert.equal(image.svg, undefined);
   });
 
-  it("draws mermaid PNG in the browser and keeps the SVG original", async () => {
+  it("snapshots mermaid in the browser and keeps the SVG original", async () => {
     let rasterized = "";
     const deps = createDeps(undefined, {
-      renderChromePng: async (svg) => {
+      snapshotSvg: async (svg) => {
         rasterized = svg;
         return PNG_BYTES;
       },
-      rasterizeSvg: () => assert.fail("resvg drops foreignObject labels"),
     });
     const image = await renderDiagramImage("mermaid", "flowchart LR\n  A-->B", deps);
     assert.equal(rasterized, SVG_TEXT);

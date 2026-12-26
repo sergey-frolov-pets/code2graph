@@ -1,8 +1,8 @@
 import { DiagramImageError } from "./diagram-image-error.js";
-import { renderChromePng, renderChromeSvg } from "./chrome-renderer.js";
+import { renderChromeSvg, snapshotSvg } from "./chrome-renderer.js";
 import { renderGraphmlSvg } from "./graphml-svg.js";
 import { rasterizeSvg } from "./rasterize-svg.js";
-import { renderStructurizrSvg } from "./vendor/structurizr-renderer.js";
+import { readPlantUmlError } from "./plantuml-error.js";
 import {
   MAX_RENDER_BYTES,
   PNG_MIME_TYPE,
@@ -39,9 +39,8 @@ export interface RenderDependencies {
   renderWiremarkSvg: (source: string) => string;
   rasterizeSvg: (svg: string) => Uint8Array;
   renderChromeSvg: (type: string, source: string) => Promise<string>;
-  /** Draws browser-made SVG: resvg skips foreignObject, so labels would vanish. */
-  renderChromePng: (svg: string) => Promise<Uint8Array>;
-  renderStructurizrSvg?: (source: string) => Promise<string>;
+  /** PNG of a Chromium-rendered SVG, HTML labels included. */
+  snapshotSvg: (svg: string) => Promise<Uint8Array>;
 }
 
 export function createDefaultRenderDependencies(): RenderDependencies {
@@ -50,8 +49,7 @@ export function createDefaultRenderDependencies(): RenderDependencies {
     renderWiremarkSvg,
     rasterizeSvg,
     renderChromeSvg: (type, source) => renderChromeSvg(type as never, source),
-    renderChromePng,
-    renderStructurizrSvg,
+    snapshotSvg,
   };
 }
 
@@ -95,15 +93,16 @@ async function renderChrome(
 ): Promise<DiagramImage> {
   let svg: string;
   try {
-    if (format === "structurizr") {
-      const render = deps.renderStructurizrSvg ?? createDefaultRenderDependencies().renderStructurizrSvg!;
-      svg = await withTimeout(render(source), RENDER_TIMEOUT_MS, format);
-    } else {
-      svg = await withTimeout(deps.renderChromeSvg(format, source), RENDER_TIMEOUT_MS, format);
-    }
+    svg = await withTimeout(deps.renderChromeSvg(format, source), RENDER_TIMEOUT_MS, format);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new DiagramImageError(`Local ${format} renderer failed: ${detail}`);
+  }
+
+  const sourceError =
+    format === "plantuml" || format === "structurizr" ? readPlantUmlError(svg, source) : null;
+  if (sourceError) {
+    throw new DiagramImageError(`Invalid ${format} source, ${sourceError}`);
   }
 
   if (imageFormat === "svg") {
@@ -112,7 +111,7 @@ async function renderChrome(
 
   let bytes: Uint8Array;
   try {
-    bytes = await withTimeout(deps.renderChromePng(svg), RENDER_TIMEOUT_MS, `${format} PNG`);
+    bytes = await withTimeout(deps.snapshotSvg(svg), RENDER_TIMEOUT_MS, `${format} PNG`);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new DiagramImageError(`Rasterization failed: ${detail}`);
