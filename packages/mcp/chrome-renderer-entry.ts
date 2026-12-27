@@ -2,6 +2,7 @@
 // Ставит window.__render(type, source, dark) поверх PWA-движков. Движки
 // подключаются через import(): страница грузит только тот, который ей нужен.
 import { LAYOUT_ENGINES } from "@/constants";
+import { enMessages, formatMessage } from "@/locales/messages";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 import { stripOffDeviceSvgResources } from "@/utils/offline-render-network";
 import { resolvePlantUmlIncludes } from "@/utils/plantuml-include";
@@ -86,8 +87,9 @@ function toWellFormedSvg(svg: string): string {
 
 function describeError(error: unknown): string {
   if (error instanceof LocalizedAppError) {
-    const params = Object.values(error.messageParams ?? {}).join(", ");
-    return params ? `${error.messageKey}: ${params}` : error.messageKey;
+    const message = formatMessage(enMessages[error.messageKey], error.messageParams);
+    // The address of the local page server means nothing to the caller.
+    return message.replaceAll(`${location.origin}/`, "");
   }
   return error instanceof Error ? error.message : String(error);
 }

@@ -5,14 +5,6 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Заглушка вместо guard'а из PWA (в Node нет window/fetch по https).
-function nodeIncludeGuard(url) {
-  if (/^https?:\/\//i.test(url) && !url.includes("localhost")) {
-    throw new Error("Remote includes are not allowed: " + url);
-  }
-  return true;
-}
-
 
 
 
@@ -100,7 +92,7 @@ function resolveIncludeUrl(includePath: string, parentUrl?: string): string {
   return resolvePlantUmlIncludeUrl(includePath, parentUrl);
 }
 
-async function fetchIncludeContent(url) {
+async function fetchIncludeContent(url: string): Promise<string> {
   const rel = url.replace(/^.*\/\/plantuml-lib\//, "plantuml-lib/");
   const file = path.join(__dirname, "plantuml-lib", rel);
   const cached = includeCache.get(url);
@@ -115,7 +107,6 @@ async function resolveIncludesInSource(
   source: string,
   parentUrl: string | undefined,
   includedUrls: Set<string>,
-  pageHref: string,
 ): Promise<string> {
   const lines = source.split(/\r\n|\r|\n/);
   const resolvedLines: string[] = [];
@@ -136,12 +127,11 @@ async function resolveIncludesInSource(
     }
 
     includedUrls.add(includeUrl);
-    const includedSource = await fetchIncludeContent(includeUrl, pageHref);
+    const includedSource = await fetchIncludeContent(includeUrl);
     const nested = await resolveIncludesInSource(
       includedSource,
       includeUrl,
       includedUrls,
-      pageHref,
     );
     resolvedLines.push(nested);
   }
@@ -158,7 +148,6 @@ export async function resolvePlantUmlIncludes(source: string): Promise<string> {
     source,
     undefined,
     new Set(),
-    nodeIncludeGuard(),
   );
 }
 

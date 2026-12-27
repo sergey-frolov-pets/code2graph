@@ -13,8 +13,8 @@ export const PREVIEW_MAX_SCALE = 2;
 /** Pixel budget of a preview: keeps tall diagrams fast and light. */
 export const PREVIEW_MAX_PIXELS = 4_000_000;
 
-/** Chromium cannot capture a screenshot taller than its texture limit. */
-export const PREVIEW_MAX_SIDE_PX = 16_000;
+/** Claude and other image consumers refuse a longer side. */
+export const PREVIEW_MAX_SIDE_PX = 8_000;
 
 export const PREVIEW_BACKGROUND = "#ffffff";
 

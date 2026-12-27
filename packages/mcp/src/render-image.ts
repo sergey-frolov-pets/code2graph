@@ -100,7 +100,7 @@ async function renderChrome(
   }
 
   const sourceError =
-    format === "plantuml" || format === "structurizr" ? readPlantUmlError(svg) : null;
+    format === "plantuml" || format === "structurizr" ? readPlantUmlError(svg, source) : null;
   if (sourceError) {
     throw new DiagramImageError(`Invalid ${format} source, ${sourceError}`);
   }

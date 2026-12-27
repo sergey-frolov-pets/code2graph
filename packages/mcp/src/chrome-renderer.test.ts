@@ -22,12 +22,12 @@ describe("chrome-renderer", () => {
     assert.match(svg, /viewBox="[^"]+"/);
   });
 
-  it("renders PlantUML graphviz (dot) through viz-global", async () => {
+  it("renders a PlantUML class diagram through viz-global", async () => {
     const svg = await renderChromeSvg(
       "plantuml",
-      "@startdot\ndigraph G { A -> B }\n@enddot",
+      "@startuml\nclass Order\nclass Item\nOrder --> Item\n@enduml",
     );
-    assert.ok(svg.includes("<svg"));
+    assert.match(svg, />Order</);
   });
 
   it("renders Mermaid flowchart to SVG", async () => {

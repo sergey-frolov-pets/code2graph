@@ -6,7 +6,7 @@ import { Resvg } from "@resvg/resvg-js";
 import { generateDiagramScaffold } from "../../../packages/shared/src/agent-diagram.js";
 import { closeChromeRenderer } from "./chrome-renderer.js";
 import { rasterizeSvg } from "./rasterize-svg.js";
-import { PNG_MIME_TYPE } from "./render-limits.js";
+import { PNG_MIME_TYPE, PREVIEW_MAX_SIDE_PX } from "./render-limits.js";
 import { renderDiagramImage } from "./render-image.js";
 import { renderWiremarkSvg } from "./wiremark-svg.js";
 
@@ -132,6 +132,45 @@ describe("browser diagram images", () => {
     );
   });
 
+  it("points at the user's line when includes are expanded", async () => {
+    await assert.rejects(
+      renderDiagramImage(
+        "plantuml",
+        '@startuml\n!include <C4/C4_Context>\nPerson(a, "Buyer")\nfoo bar ((\n@enduml',
+      ),
+      /Invalid plantuml source, line 4: .*: foo bar \(\(/,
+    );
+  });
+
+  it("reports errors PlantUML draws without a source listing", async () => {
+    const cases = [
+      ["@startjson\n{ bad\n@endjson", /does not sound like JSON data/],
+      ["@startdot\ndigraph G { A -> B }\n@enddot", /@startdot is not recognized/],
+    ] as const;
+    for (const [source, expected] of cases) {
+      await assert.rejects(renderDiagramImage("plantuml", source), expected);
+    }
+  });
+
+  it("does not take error words in a label for an error", async () => {
+    const image = await renderDiagramImage(
+      "plantuml",
+      "@startuml\nServer --> Client: Syntax Error?\n@enduml",
+    );
+    assert.equal(image.mimeType, PNG_MIME_TYPE);
+  });
+
+  it("explains errors in words, not in dictionary keys", async () => {
+    await assert.rejects(
+      renderDiagramImage("plantuml", "@startuml\n!include nope.puml\nA -> B\n@enduml"),
+      /does not load external includes: nope\.puml/,
+    );
+    await assert.rejects(
+      renderDiagramImage("structurizr", "workspace {\n model {\n u = person\n }\n}"),
+      /Line 3: element name is missing/,
+    );
+  });
+
   it("reports why Mermaid rejected a source", async () => {
     await assert.rejects(
       renderDiagramImage("mermaid", "flowchart TD\n  A -->"),
@@ -148,6 +187,12 @@ describe("browser diagram images", () => {
     const chain = Array.from({ length: 20 }, (_, i) => `n${i} -> n${i + 1}`).join("\n");
     const { width, height } = pngSize((await renderDiagramImage("d2", chain)).base64);
     assert.ok(width * height <= 4_100_000, `${width}x${height}`);
+  });
+
+  it("keeps the longest side of the PNG within the limit", async () => {
+    const chain = Array.from({ length: 80 }, (_, i) => `n${i} -> n${i + 1}`).join("\n");
+    const { height } = pngSize((await renderDiagramImage("d2", chain)).base64);
+    assert.ok(height <= PREVIEW_MAX_SIDE_PX, `height ${height}`);
   });
 
   it("does not request images from other hosts", async () => {

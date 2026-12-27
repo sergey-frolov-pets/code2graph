@@ -3,7 +3,7 @@ import {
   identifierFromName,
   splitTags,
   tokenize,
-} from "@/services/structurizr/dsl-lexer";
+} from "./dsl-lexer.js";
 import {
   DATABASE_STYLE,
   DEFAULT_DIRECTION,
@@ -24,7 +24,7 @@ import {
   type StructurizrWorkspace,
   type Token,
   type TokenKind,
-} from "@/services/structurizr/dsl-types";
+} from "./dsl-types.js";
 
 export {
   StructurizrParseError,

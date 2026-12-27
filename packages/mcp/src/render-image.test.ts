@@ -59,12 +59,18 @@ describe("renderDiagramImage (local only)", () => {
       '<svg xmlns="http://www.w3.org/2000/svg">',
       '<text fill="#33FF02">PlantUML version 1 / x</text>',
       '<text fill="#000000">[From textarea (line 4) ]</text>',
+      '<text fill="#33FF02">A -&gt; B</text>',
+      '<text fill="#33FF02">bad</text>',
       '<text fill="#FF0000"> Syntax Error?</text>',
       "</svg>",
     ].join("");
     await assert.rejects(
-      () => renderDiagramImage("plantuml", "bad", createDeps(async () => errorSvg)),
-      /Invalid plantuml source, line 4: Syntax Error\?/,
+      () => renderDiagramImage(
+          "plantuml",
+          "@startuml\n\nA -> B\nbad\n@enduml",
+          createDeps(async () => errorSvg),
+        ),
+      /Invalid plantuml source, line 4: Syntax Error\?: bad/,
     );
   });
 
