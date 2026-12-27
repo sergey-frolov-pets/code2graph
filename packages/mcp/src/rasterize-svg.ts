@@ -1,7 +1,12 @@
 import { Resvg } from "@resvg/resvg-js";
 import { DiagramImageError } from "./diagram-image-error.js";
-import { PREVIEW_BACKGROUND, PREVIEW_WIDTH_PX } from "./render-limits.js";
+import { previewScale, svgNaturalSize } from "./preview-size.js";
+import { PREVIEW_BACKGROUND } from "./render-limits.js";
 
+/**
+ * In-process rasterizer for GraphML and WireMark. It does not draw
+ * `foreignObject`, so Chromium-rendered diagrams go through snapshotSvg.
+ */
 export function rasterizeSvg(svg: string): Uint8Array {
   if (!svg.includes("<svg")) {
     throw new DiagramImageError("Renderer returned an empty SVG");
@@ -9,7 +14,7 @@ export function rasterizeSvg(svg: string): Uint8Array {
 
   try {
     const image = new Resvg(svg, {
-      fitTo: { mode: "width", value: PREVIEW_WIDTH_PX },
+      fitTo: { mode: "zoom", value: previewScale(svgNaturalSize(svg)) },
       background: PREVIEW_BACKGROUND,
       font: { loadSystemFonts: true },
     });

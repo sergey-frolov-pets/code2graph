@@ -56,6 +56,38 @@ describe("chrome-renderer", () => {
     assert.ok(svg.includes("<svg"));
   });
 
+  it("draws PlantUML the same way whatever was drawn before", async () => {
+    const lines = Array.from({ length: 10 }, (_, i) => `A${i % 5} -> A${(i + 1) % 5} : call ${i}`);
+    const sequence = `@startuml\n${lines.join("\n")}\n@enduml`;
+    const component = "@startuml\n[A] --> [B]\n@enduml";
+    const before = await renderChromeSvg("plantuml", sequence);
+    assert.match(before, /class="participant|class="message"/);
+    const [, after] = await Promise.all([
+      renderChromeSvg("plantuml", component),
+      renderChromeSvg("plantuml", sequence),
+    ]);
+    assert.equal(after, before);
+  });
+
+  it("drops a tab that hangs and keeps the other engines working", async () => {
+    const nodes = Array.from({ length: 500 }, (_, i) => i);
+    const heavy = nodes
+      .flatMap((i) => [1, 2, 3, 4, 5, 6, 7].map((k) => `[C${i}] --> [C${(i * k + k * 37) % 500}]`))
+      .join("\n");
+    await renderChromeSvg("mermaid", "graph TD;\n  A-->B;");
+
+    const hanging = assert.rejects(
+      renderChromeSvg("plantuml", `@startuml\n${heavy}\n@enduml`, { timeoutMs: 2_000 }),
+      /plantuml render timed out/,
+    );
+    const mermaid = await renderChromeSvg("mermaid", "graph TD;\n  C-->D;", { timeoutMs: 1_500 });
+    assert.ok(mermaid.includes("<svg"));
+    await hanging;
+
+    const svg = await renderChromeSvg("plantuml", "@startuml\nA -> B\n@enduml");
+    assert.ok(svg.includes("<svg"));
+  });
+
   it("renders D2 to SVG", async () => {
     const svg = await renderChromeSvg("d2", "x -> y");
     assert.ok(svg.includes("<svg"));
