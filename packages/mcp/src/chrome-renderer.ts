@@ -37,11 +37,56 @@ const PAGE_BY_TYPE: Record<ChromeDiagramType, PageKey> = {
   d2: "d2",
 };
 
-/** The first diagram an engine draws is slow: it loads code and compiles it. */
-const WARM_UP_SOURCES: ReadonlyArray<[ChromeDiagramType, string]> = [
-  ["mermaid", "flowchart TD\n  A --> B"],
-  ["plantuml", "@startuml\n[A] --> [B]\n@enduml"],
-];
+const IDLE_ENV = "CODE2GRAPH_BROWSER_IDLE_SEC";
+const DEFAULT_BROWSER_IDLE_SEC = 600;
+
+function browserIdleMs(): number {
+  const raw = process.env[IDLE_ENV]?.trim();
+  const seconds = raw ? Number(raw) : DEFAULT_BROWSER_IDLE_SEC;
+  return (seconds >= 0 ? seconds : DEFAULT_BROWSER_IDLE_SEC) * 1_000;
+}
+
+/**
+ * How long the browser and the D2 tab outlive the last diagram; 0 keeps them
+ * open. The D2 tab goes first: it takes more memory than all the others.
+ */
+export const idleTimeouts = {
+  browserMs: browserIdleMs(),
+  d2Ms: 60_000,
+};
+
+/** Calls `onIdle` once nothing has been running for the given time. */
+class IdleWatch {
+  private active = 0;
+  private timer: NodeJS.Timeout | undefined;
+
+  constructor(
+    private readonly timeoutMs: () => number,
+    private readonly onIdle: () => void,
+  ) {}
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    this.active += 1;
+    clearTimeout(this.timer);
+    try {
+      return await task();
+    } finally {
+      this.active -= 1;
+      if (this.active === 0 && this.timeoutMs() > 0) {
+        this.timer = setTimeout(this.onIdle, this.timeoutMs()).unref();
+      }
+    }
+  }
+}
+
+const browserWatch = new IdleWatch(
+  () => idleTimeouts.browserMs,
+  () => void closeChromeRenderer(),
+);
+const d2Watch = new IdleWatch(
+  () => idleTimeouts.d2Ms,
+  () => void closePage("d2"),
+);
 
 interface Runtime {
   browser: Browser;
@@ -214,6 +259,14 @@ async function getPage(runtime: Runtime, key: PageKey): Promise<Page> {
   return created;
 }
 
+async function closePage(key: PageKey): Promise<void> {
+  const runtime = await runtimePromise?.catch(() => null);
+  const page = runtime?.pages.get(key);
+  // Forgotten at once, so a new request does not pick a tab that is closing.
+  runtime?.pages.delete(key);
+  await page?.then((opened) => opened.close()).catch(() => undefined);
+}
+
 function isClosedTargetError(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -248,17 +301,21 @@ async function runWithRecovery<T>(
   timeoutMs: number,
   task: (page: Page) => Promise<T>,
 ): Promise<T> {
-  try {
-    return await runOnPage(key, timeoutMs, task);
-  } catch (error) {
-    if (!isClosedTargetError(error)) throw error;
-    return runOnPage(key, timeoutMs, task);
-  }
+  const attempt = async (): Promise<T> => {
+    try {
+      return await runOnPage(key, timeoutMs, task);
+    } catch (error) {
+      if (!isClosedTargetError(error)) throw error;
+      return runOnPage(key, timeoutMs, task);
+    }
+  };
+  return browserWatch.run(() => (key === "d2" ? d2Watch.run(attempt) : attempt()));
 }
 
 /**
  * Renders a diagram to SVG in the shared headless Chromium. The browser is
- * launched lazily and kept warm between calls; on crash it is recreated.
+ * launched on the first call, stays warm while diagrams keep coming and closes
+ * after a pause; on crash it is recreated.
  */
 export async function renderChromeSvg(
   type: ChromeDiagramType,
@@ -328,14 +385,7 @@ export async function snapshotSvg(svg: string): Promise<Uint8Array> {
   return run;
 }
 
-/** Starts the browser ahead of the first request. Never fails: rendering reports errors. */
-export async function warmUpChromeRenderer(): Promise<void> {
-  await Promise.allSettled(
-    WARM_UP_SOURCES.map(async ([type, source]) => snapshotSvg(await renderChromeSvg(type, source))),
-  );
-}
-
-/** Closes the shared browser. Used by tests and process shutdown. */
+/** Closes the shared browser: after a pause, on process shutdown and in tests. */
 export async function closeChromeRenderer(): Promise<void> {
   const closing = runtimePromise;
   runtimePromise = null;
