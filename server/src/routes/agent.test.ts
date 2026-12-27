@@ -55,6 +55,23 @@ describe("agent diagram routes", () => {
     expect(body.source).toContain("sequence_diagram");
   });
 
+  it("uses the diagram source from the request", async () => {
+    const app = await loadAgentRouter({ token: AGENT_TOKEN });
+    const source = "flowchart TD\n  Order --> Payment";
+    const response = await app.request("/api/agent/diagrams/scaffold", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify({ request: "checkout", format: "mermaid", source }),
+    });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { source: string };
+    expect(body.source).toContain(source);
+  });
+
   it("passes the output handles through the scaffold route", async () => {
     const app = await loadAgentRouter({ token: AGENT_TOKEN });
     const response = await app.request("/api/agent/diagrams/scaffold", {
