@@ -1,11 +1,39 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { execFileSync } from "node:child_process";
-import { closeChromeRenderer, renderChromeSvg } from "./chrome-renderer.js";
+import { closeChromeRenderer, idleTimeouts, renderChromeSvg } from "./chrome-renderer.js";
 
 /** Kills the browser this process launched, the way an OOM killer would. */
 function killChildBrowsers(): void {
   execFileSync("pkill", ["-KILL", "-P", String(process.pid), "-f", "headless"]);
+}
+
+/** Command lines of the browser processes this test process has started. */
+function browserProcesses(): string[] {
+  const rows = execFileSync("ps", ["-eo", "pid=,ppid=,args="], { encoding: "utf8" })
+    .trim()
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)!)
+    .map(([, pid, ppid, args]) => ({ pid: Number(pid), ppid: Number(ppid), args }));
+  const family = [process.pid];
+  for (const parent of family) {
+    family.push(...rows.filter(({ ppid }) => ppid === parent).map(({ pid }) => pid));
+  }
+  return rows
+    .filter(({ pid, args }) => family.includes(pid) && args.includes("headless"))
+    .map(({ args }) => args);
+}
+
+function countTabs(): number {
+  return browserProcesses().filter((args) => args.includes("--type=renderer")).length;
+}
+
+async function waitUntil(check: () => boolean, message: string): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (!check()) {
+    assert.ok(Date.now() < deadline, message);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 describe("chrome-renderer", () => {
@@ -86,6 +114,36 @@ describe("chrome-renderer", () => {
 
     const svg = await renderChromeSvg("plantuml", "@startuml\nA -> B\n@enduml");
     assert.ok(svg.includes("<svg"));
+  });
+
+  it("closes the D2 tab, then the whole browser, after a pause", async (t) => {
+    const saved = { ...idleTimeouts };
+    t.after(() => Object.assign(idleTimeouts, saved));
+    await closeChromeRenderer();
+    Object.assign(idleTimeouts, { d2Ms: 300, browserMs: 3_000 });
+
+    await renderChromeSvg("mermaid", "graph TD;\n  A-->B;");
+    await renderChromeSvg("d2", "x -> y");
+    const tabs = countTabs();
+    await waitUntil(() => countTabs() < tabs, "the D2 tab is still open");
+    assert.ok(countTabs() > 0, "the other tabs must stay");
+    await waitUntil(() => browserProcesses().length === 0, "the browser is still running");
+
+    const svg = await renderChromeSvg("d2", "x -> y");
+    assert.ok(svg.includes("<svg"));
+  });
+
+  it("does not close the browser while a diagram is being drawn", async (t) => {
+    const saved = { ...idleTimeouts };
+    t.after(() => Object.assign(idleTimeouts, saved));
+    await closeChromeRenderer();
+    Object.assign(idleTimeouts, { d2Ms: 50, browserMs: 50 });
+    // A cold start takes far longer than the pause.
+    const [mermaid, d2] = await Promise.all([
+      renderChromeSvg("mermaid", "graph TD;\n  A-->B;"),
+      renderChromeSvg("d2", "x -> y"),
+    ]);
+    assert.ok(mermaid.includes("<svg") && d2.includes("<svg"));
   });
 
   it("renders D2 to SVG", async () => {

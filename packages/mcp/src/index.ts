@@ -10,7 +10,7 @@ import {
 } from "../../../packages/shared/src/agent-diagram.js";
 import { resolveLlmPage } from "../../../packages/shared/src/llm-pages.js";
 import { attachDiagramImage } from "./attach-image.js";
-import { closeChromeRenderer, warmUpChromeRenderer } from "./chrome-renderer.js";
+import { closeChromeRenderer } from "./chrome-renderer.js";
 import { CONVERT_FORMATS, convertTool, type ConvertToolLocale } from "./convert.js";
 import { readLlmPageFile } from "./llm-page-file.js";
 
@@ -262,9 +262,6 @@ async function generateFromSite(body: {
   return response.json() as Promise<unknown>;
 }
 
-/** Set to 0 to start the browser on the first diagram instead of at startup. */
-const WARM_UP_ENV = "CODE2GRAPH_MCP_WARMUP";
-
 const SHUTDOWN_TIMEOUT_MS = 2_000;
 
 let shuttingDown = false;
@@ -282,9 +279,6 @@ async function main(): Promise<void> {
   process.stdin.once("close", shutdown);
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.once(signal, shutdown);
-  }
-  if (process.env[WARM_UP_ENV] !== "0") {
-    server.server.oninitialized = () => void warmUpChromeRenderer();
   }
 
   const transport = new StdioServerTransport();

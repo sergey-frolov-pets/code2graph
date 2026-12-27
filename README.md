@@ -86,7 +86,7 @@ Run the server from a checkout of this repository. Replace the path. `CODE2GRAPH
 
 The same shape works for other MCP clients that read a server command. Tools: `list_diagram_formats`, `plan_diagram`, `generate_diagram`, `convert_diagram`. Package: [packages/mcp](packages/mcp).
 
-The first start after an update builds `packages/mcp/dist`, which takes a couple of seconds; `npm ci` in the root and in `packages/mcp` must be done beforehand. The headless browser starts right after the client connects; set `CODE2GRAPH_MCP_WARMUP=0` to start it on the first diagram instead.
+The first start after an update builds `packages/mcp/dist`, which takes a couple of seconds; `npm ci` in the root and in `packages/mcp` must be done beforehand. The headless browser starts on the first diagram and closes after 10 minutes without new ones; `CODE2GRAPH_BROWSER_IDLE_SEC` changes the pause in seconds, `0` keeps the browser open.
 
 ## Use cases
 

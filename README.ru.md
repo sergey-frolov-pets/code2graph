@@ -86,7 +86,7 @@ sudo bash scripts/deploy/vdsina-update.sh
 
 Тот же вид подходит другим MCP-клиентам, которые запускают команду сервера. Инструменты: `list_diagram_formats`, `plan_diagram`, `generate_diagram`, `convert_diagram`. Пакет: [packages/mcp](packages/mcp).
 
-Первый запуск после обновления собирает `packages/mcp/dist`, это пара секунд; до него нужен `npm ci` в корне и в `packages/mcp`. Браузер для рендера стартует сразу после подключения клиента; с `CODE2GRAPH_MCP_WARMUP=0` он запустится при первой диаграмме.
+Первый запуск после обновления собирает `packages/mcp/dist`, это пара секунд; до него нужен `npm ci` в корне и в `packages/mcp`. Браузер для рендера запускается при первой диаграмме и закрывается через 10 минут без новых; `CODE2GRAPH_BROWSER_IDLE_SEC` меняет паузу в секундах, `0` оставляет браузер открытым.
 
 ### Ручки вывода: `size`, `detail`, `audience`
 
