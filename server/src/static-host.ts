@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Hono } from "hono";
 import {
@@ -6,6 +5,14 @@ import {
   PUBLIC_ORIGIN,
   STATIC_DIR,
 } from "./config.js";
+import {
+  etagMatches,
+  isCompressible,
+  pickEncoding,
+  readCompressed,
+  readFileVersion,
+  readRaw,
+} from "./static-files.js";
 
 export function deploymentDocument(): {
   apiBaseUrl: string;
@@ -53,15 +60,18 @@ function contentType(filePath: string): string {
   return "application/octet-stream";
 }
 
-export function registerStaticHost(app: Hono): void {
+export function registerStaticHost(
+  app: Hono,
+  staticDir: string = STATIC_DIR,
+): void {
   app.get("/deployment.json", (context) => context.json(deploymentDocument()));
 
-  if (!STATIC_DIR) {
+  if (!staticDir) {
     return;
   }
 
-  const root = path.resolve(STATIC_DIR);
-  app.get("*", (context) => {
+  const root = path.resolve(staticDir);
+  app.get("*", async (context) => {
     const requestPath = context.req.path;
     if (requestPath.startsWith("/api/") || requestPath === "/api") {
       return context.notFound();
@@ -75,18 +85,34 @@ export function registerStaticHost(app: Hono): void {
     }
 
     let filePath = candidate;
-    if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
+    let version = await readFileVersion(filePath);
+    if (!version) {
       filePath = path.join(root, "index.html");
+      version = await readFileVersion(filePath);
     }
-
-    if (!existsSync(filePath)) {
+    if (!version) {
       return context.notFound();
     }
 
-    const body = new Uint8Array(readFileSync(filePath));
-    return context.body(body, 200, {
-      "Content-Type": contentType(filePath),
-      "Cache-Control": cacheControl(filePath),
-    });
+    const type = contentType(filePath);
+    const compressible = isCompressible(type, version.size);
+    context.header("Cache-Control", cacheControl(filePath));
+    context.header("ETag", version.etag);
+    if (compressible) {
+      context.header("Vary", "Accept-Encoding", { append: true });
+    }
+    if (etagMatches(context.req.header("If-None-Match"), version.etag)) {
+      return context.body(null, 304);
+    }
+
+    context.header("Content-Type", type);
+    const encoding = compressible
+      ? pickEncoding(context.req.header("Accept-Encoding"))
+      : null;
+    if (!encoding) {
+      return context.body(await readRaw(filePath));
+    }
+    context.header("Content-Encoding", encoding);
+    return context.body(await readCompressed(filePath, version, encoding));
   });
 }

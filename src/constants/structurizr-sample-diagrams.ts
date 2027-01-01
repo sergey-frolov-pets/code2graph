@@ -404,11 +404,20 @@ const STRUCTURIZR_SOURCES_BY_LOCALE: Record<
   ...STRUCTURIZR_EXTRA,
 };
 
-const ALL_STRUCTURIZR_SAMPLE_SOURCES = new Set<string>();
-for (const locale of SUPPORTED_LOCALES) {
-  for (const id of STRUCTURIZR_SAMPLE_IDS) {
-    ALL_STRUCTURIZR_SAMPLE_SOURCES.add(STRUCTURIZR_SOURCES_BY_LOCALE[locale][id]);
+let allSampleSources: Set<string> | null = null;
+
+/** Список собирается при первом обращении, а не при загрузке модуля. */
+function getAllSampleSources(): Set<string> {
+  if (!allSampleSources) {
+    const sources = new Set<string>();
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const id of STRUCTURIZR_SAMPLE_IDS) {
+        sources.add(STRUCTURIZR_SOURCES_BY_LOCALE[locale][id]);
+      }
+    }
+    allSampleSources = sources;
   }
+  return allSampleSources;
 }
 
 export function getStructurizrSampleSource(
@@ -432,7 +441,7 @@ export function findStructurizrSampleId(
 }
 
 export function isStructurizrSampleSource(source: string): boolean {
-  return ALL_STRUCTURIZR_SAMPLE_SOURCES.has(source);
+  return getAllSampleSources().has(source);
 }
 
 export const structurizrSampleCatalog: SampleCatalog = {

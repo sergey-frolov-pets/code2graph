@@ -134,7 +134,7 @@ export function isPlantUmlDefaultSource(source: string): boolean {
   );
 }
 
-const ALL_PLANTUML_SAMPLE_SOURCES = new Set<string>();
+let allSampleSources: Set<string> | null = null;
 
 export function getAllPlantUmlSampleSources(): string[] {
   const sources = new Set<string>([
@@ -152,8 +152,10 @@ export function getAllPlantUmlSampleSources(): string[] {
   return [...sources];
 }
 
-for (const source of getAllPlantUmlSampleSources()) {
-  ALL_PLANTUML_SAMPLE_SOURCES.add(source);
+/** Список собирается при первом обращении, а не при загрузке модуля. */
+function isPlantUmlSampleSource(source: string): boolean {
+  allSampleSources ??= new Set(getAllPlantUmlSampleSources());
+  return allSampleSources.has(source);
 }
 
 export const plantUmlSampleCatalog: SampleCatalog = {
@@ -165,6 +167,6 @@ export const plantUmlSampleCatalog: SampleCatalog = {
     return findPlantUmlSampleId(source, locale);
   },
   isSampleSource(source) {
-    return ALL_PLANTUML_SAMPLE_SOURCES.has(source);
+    return isPlantUmlSampleSource(source);
   },
 };

@@ -1,4 +1,3 @@
-import { mermaidSampleCatalog } from "@/constants/mermaid-sample-diagrams";
 import { mermaidFormatHandler } from "@/formats/mermaid/handler";
 import type { FormatHandler } from "@/formats/types";
 import { withKeywordCompletions } from "@/languages/keyword-completion";
@@ -44,7 +43,6 @@ export const mermaidLanguageModule: DiagramLanguageModule = {
   supportsAutocomplete: true,
   keywords: mermaidLanguageKeywords,
   onlineProbe: "mermaid",
-  samples: mermaidSampleCatalog,
   get handler(): FormatHandler {
     cachedHandler ??= withKeywordCompletions(
       mermaidFormatHandler,

@@ -2,7 +2,6 @@ import type { DiagramLanguage } from "@/constants/diagram-library";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import type { LocaleKey } from "@/locales/types";
 import type { FormatHandler } from "@/formats/types";
-import type { SampleCatalog } from "@/languages/sample-catalog";
 
 export interface DiagramFormatDefinition {
   id: DiagramFormat;
@@ -51,6 +50,8 @@ export interface LanguageKeyword {
 /**
  * Everything a new diagram language needs besides locale strings.
  * Register the object in `src/languages/registry.ts`.
+ * Example sources go to `src/languages/sample-registry.ts`: they are heavy,
+ * and pages that only render a diagram must not download them.
  * `keywords` is required: the registry attaches one completion engine
  * to every module, so keyword hints appear for every language.
  */
@@ -73,7 +74,6 @@ export interface DiagramLanguageModule {
   /** Keyword hints served by the shared completion engine. */
   keywords: readonly LanguageKeyword[];
   onlineProbe?: "plantuml" | "mermaid";
-  samples: SampleCatalog | null;
   handler: FormatHandler;
   site?: DiagramLanguageSiteCopy;
   guide?: DiagramLanguageGuide;

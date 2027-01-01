@@ -6,6 +6,7 @@ import { ensureLocale } from "@/locales/messages";
 import { loadDeploymentConfig } from "@/config/library-api";
 import Root from "./Root.vue";
 import { initInstallPromptCapture } from "./pwa/installPromptState";
+import { registerAppServiceWorker } from "./pwa/serviceWorkerRegistration";
 import "@/config/library-profiles";
 import "./styles/app.css";
 import "./styles/utilities.css";
@@ -20,9 +21,7 @@ async function boot(): Promise<void> {
   ]);
   document.documentElement.dataset.c2gStage = "config-done";
   initInstallPromptCapture();
-  void import("@/composables/usePumlShare").then((module) => {
-    module.registerShareSupport();
-  });
+  void registerAppServiceWorker();
   // Словарь активного языка нужен до первого рендера, иначе интерфейс
   // мигнёт английским. Долгая сеть не должна держать старт: 3 с — потолок.
   await Promise.race([

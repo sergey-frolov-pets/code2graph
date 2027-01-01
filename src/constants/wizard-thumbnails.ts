@@ -3,11 +3,11 @@ import { normalizeSvgPaintColors } from "@/services/export/svg-paint";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import { wizardThumbnailFileName } from "@/constants/wizard-gallery";
 
-const thumbnailSources = import.meta.glob("../assets/wizard-thumbnails/*/*.svg", {
-  eager: true,
+/** Каждая миниатюра — свой чанк: галерея качает только то, что показывает. */
+const thumbnailLoaders = import.meta.glob("../assets/wizard-thumbnails/*/*.svg", {
   query: "?raw",
   import: "default",
-}) as Record<string, string>;
+}) as Record<string, () => Promise<string>>;
 
 const SVG_ID_PATTERN = /\bid="([^"]+)"/g;
 const SVG_VIEW_BOX_PATTERN = /viewBox="([^"]+)"/i;
@@ -124,21 +124,49 @@ export function sanitizeThumbnailSvg(svg: string): string {
   });
 }
 
-export function wizardThumbnailSvg(
+const thumbnailCache = new Map<string, Promise<string>>();
+
+function thumbnailPath(
   format: DiagramFormat,
   sampleId: string,
   locale: AppLocale,
 ): string | null {
-  const suffix = `/${locale}/${wizardThumbnailFileName(format, sampleId)}`;
-  const match = Object.entries(thumbnailSources).find(([sourcePath]) =>
-    sourcePath.endsWith(suffix),
-  );
-  if (!match) {
-    if (locale !== "en") {
-      return wizardThumbnailSvg(format, sampleId, "en");
+  const fileName = wizardThumbnailFileName(format, sampleId);
+  for (const candidate of [locale, "en"]) {
+    const sourcePath = `../assets/wizard-thumbnails/${candidate}/${fileName}`;
+    if (thumbnailLoaders[sourcePath]) {
+      return sourcePath;
     }
-    return null;
+  }
+  return null;
+}
+
+/** Есть ли миниатюра. Отвечает сразу, не дожидаясь загрузки файла. */
+export function hasWizardThumbnail(
+  format: DiagramFormat,
+  sampleId: string,
+  locale: AppLocale,
+): boolean {
+  return thumbnailPath(format, sampleId, locale) !== null;
+}
+
+export function loadWizardThumbnailSvg(
+  format: DiagramFormat,
+  sampleId: string,
+  locale: AppLocale,
+): Promise<string | null> {
+  const sourcePath = thumbnailPath(format, sampleId, locale);
+  if (!sourcePath) {
+    return Promise.resolve(null);
   }
 
-  return normalizeSvgPaintColors(sanitizeThumbnailSvg(match[1]));
+  let loading = thumbnailCache.get(sourcePath);
+  if (!loading) {
+    loading = thumbnailLoaders[sourcePath]!().then((svg) =>
+      normalizeSvgPaintColors(sanitizeThumbnailSvg(svg)),
+    );
+    loading.catch(() => thumbnailCache.delete(sourcePath));
+    thumbnailCache.set(sourcePath, loading);
+  }
+  return loading;
 }

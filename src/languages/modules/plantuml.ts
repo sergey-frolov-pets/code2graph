@@ -1,4 +1,3 @@
-import { plantUmlSampleCatalog } from "@/constants/plantuml-sample-diagrams";
 import { plantUmlFormatHandler } from "@/formats/plantuml/handler";
 import { withKeywordCompletions } from "@/languages/keyword-completion";
 import { plantumlLanguageKeywords } from "@/languages/keywords/plantuml";
@@ -43,7 +42,6 @@ export const plantumlLanguageModule: DiagramLanguageModule = {
   supportsAutocomplete: true,
   keywords: plantumlLanguageKeywords,
   onlineProbe: "plantuml",
-  samples: plantUmlSampleCatalog,
   get handler(): FormatHandler {
     cachedHandler ??= withKeywordCompletions(
       plantUmlFormatHandler,

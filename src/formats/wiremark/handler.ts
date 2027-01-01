@@ -1,5 +1,3 @@
-import { validateWiremarkSyntax } from "@/services/wiremark/syntax-validation";
-import { renderWiremarkToSvg } from "@/services/wiremark/wiremark-engine";
 import { renderWiremarkHighlightedLine } from "@/utils/wiremark-highlight";
 import type {
   CompletionItem,
@@ -18,18 +16,13 @@ export const wiremarkFormatHandler: FormatHandler = {
   supportsSyntaxValidation: true,
   supportsOnlineRender: false,
   validate(source: string) {
-    const result = validateWiremarkSyntax(source);
-    return {
-      valid: result.valid,
-      errors: result.issues
-        .map((issue) => issue.message)
-        .filter((message): message is string => Boolean(message)),
-      errorLines: result.issues
-        .map((issue) => issue.line)
-        .filter((line): line is number => line !== undefined),
-    };
+    // Полный разбор делает validateSyntax: @wiremark/core грузится лениво.
+    return { valid: Boolean(source.trim()), errors: [], errorLines: [] };
   },
   async validateSyntax(source) {
+    const { validateWiremarkSyntax } = await import(
+      "@/services/wiremark/syntax-validation"
+    );
     return validateWiremarkSyntax(source);
   },
   highlightLine(line: string) {
@@ -45,9 +38,12 @@ export const wiremarkFormatHandler: FormatHandler = {
     return true;
   },
   async bootEngine() {
-    // WireMark renders synchronously in @wiremark/core.
+    await import("@/services/wiremark/wiremark-engine");
   },
   async render(source, context) {
+    const { renderWiremarkToSvg } = await import(
+      "@/services/wiremark/wiremark-engine"
+    );
     return renderWiremarkToSvg(source, { dark: context.diagramDarkMode });
   },
 };

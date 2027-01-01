@@ -374,11 +374,20 @@ const GRAPHML_SOURCES_BY_LOCALE: Record<
   ar: buildLocalizedSamples(GRAPHML_COPY_EXTRA.ar),
 };
 
-const ALL_GRAPHML_SAMPLE_SOURCES = new Set<string>();
-for (const locale of SUPPORTED_LOCALES) {
-  for (const id of GRAPHML_SAMPLE_IDS) {
-    ALL_GRAPHML_SAMPLE_SOURCES.add(GRAPHML_SOURCES_BY_LOCALE[locale][id]);
+let allSampleSources: Set<string> | null = null;
+
+/** Список собирается при первом обращении, а не при загрузке модуля. */
+function getAllSampleSources(): Set<string> {
+  if (!allSampleSources) {
+    const sources = new Set<string>();
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const id of GRAPHML_SAMPLE_IDS) {
+        sources.add(GRAPHML_SOURCES_BY_LOCALE[locale][id]);
+      }
+    }
+    allSampleSources = sources;
   }
+  return allSampleSources;
 }
 
 export function getGraphmlSampleSource(
@@ -402,7 +411,7 @@ export function findGraphmlSampleId(
 }
 
 export function isGraphmlSampleSource(source: string): boolean {
-  return ALL_GRAPHML_SAMPLE_SOURCES.has(source);
+  return getAllSampleSources().has(source);
 }
 
 export const graphmlSampleCatalog: SampleCatalog = {

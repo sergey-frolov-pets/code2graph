@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  defineAsyncComponent,
   onMounted,
   onUnmounted,
   ref,
@@ -9,8 +10,6 @@ import {
 } from "vue";
 import SnippetsPanel from "@/components/SnippetsPanel.vue";
 import EditorToolbar from "@/components/editor/EditorToolbar.vue";
-import InlineDiagramBuilder from "@/components/editor/InlineDiagramBuilder.vue";
-import AiChatPanel from "@/components/llm/AiChatPanel.vue";
 import type { LayoutEngine } from "@/constants";
 import {
   DEFAULT_RENDER_MODE,
@@ -43,7 +42,7 @@ import {
   createClipboardReadError,
   supportsTablePaste,
 } from "@/services/table-paste";
-import { supportsDiagramBuilder } from "@/services/diagram-builder";
+import { supportsDiagramBuilder } from "@/services/diagram-builder/schemas";
 import { detectType } from "@/services/mermaid/ext/registry";
 import { useEditorFoldOnboarding } from "@/composables/wizard/useWizardOnboarding";
 import { useEditorAutocomplete } from "@/composables/useEditorAutocomplete";
@@ -61,6 +60,14 @@ import {
   splitSourceLines,
 } from "@/services/editor/session-changes";
 import "./editor/editor-code.css";
+
+// Конструктор и чат нужны не каждому: их чанки приходят при первом открытии.
+const InlineDiagramBuilder = defineAsyncComponent(
+  () => import("@/components/editor/InlineDiagramBuilder.vue"),
+);
+const AiChatPanel = defineAsyncComponent(
+  () => import("@/components/llm/AiChatPanel.vue"),
+);
 
 const source = defineModel<string>({ required: true });
 const diagramFormat = defineModel<DiagramFormat>("diagramFormat", {

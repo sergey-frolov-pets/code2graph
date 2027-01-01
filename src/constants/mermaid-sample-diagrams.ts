@@ -289,11 +289,20 @@ function buildMermaidSampleSource(id: MermaidSampleId, locale: AppLocale): strin
   );
 }
 
-const ALL_MERMAID_SAMPLE_SOURCES = new Set<string>();
-for (const locale of SUPPORTED_LOCALES) {
-  for (const id of MERMAID_SAMPLE_IDS) {
-    ALL_MERMAID_SAMPLE_SOURCES.add(buildMermaidSampleSource(id, locale));
+let allSampleSources: Set<string> | null = null;
+
+/** Список собирается при первом обращении, а не при загрузке модуля. */
+function getAllSampleSources(): Set<string> {
+  if (!allSampleSources) {
+    const sources = new Set<string>();
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const id of MERMAID_SAMPLE_IDS) {
+        sources.add(buildMermaidSampleSource(id, locale));
+      }
+    }
+    allSampleSources = sources;
   }
+  return allSampleSources;
 }
 
 export function getMermaidSampleSource(
@@ -329,7 +338,7 @@ export function findMermaidSampleIdAnyLocale(
 }
 
 export function isMermaidSampleSource(source: string): boolean {
-  return ALL_MERMAID_SAMPLE_SOURCES.has(source);
+  return getAllSampleSources().has(source);
 }
 
 export const mermaidSampleCatalog: SampleCatalog = {
