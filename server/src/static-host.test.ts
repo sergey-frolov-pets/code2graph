@@ -1,10 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pickEncoding } from "./static-files.js";
+import { securityHeaders } from "./security-headers.js";
 import { registerStaticHost } from "./static-host.js";
 
 const SCRIPT = "export const answer = 42;\n".repeat(200);
@@ -19,6 +21,8 @@ beforeAll(() => {
   writeFileSync(path.join(root, "assets", "app-1.js"), SCRIPT);
   writeFileSync(path.join(root, "pic.png"), Buffer.alloc(4096, 7));
   app = new Hono();
+  app.use("*", securityHeaders());
+  app.get("/api/ping", (context) => context.json({ ok: true }));
   registerStaticHost(app, root);
 });
 
@@ -95,5 +99,37 @@ describe("static host", () => {
     expect(shell.headers.get("Content-Type")).toContain("text/html");
     expect((await app.request("/api/unknown")).status).toBe(404);
     expect((await app.request("/..%2f..%2fetc%2fpasswd")).status).toBe(400);
+  });
+
+  it("lets the page run its own scripts and keeps the API policy strict", async () => {
+    const policyOf = async (url: string, headers: Record<string, string> = {}) =>
+      (await app.request(url, { headers })).headers.get("Content-Security-Policy")!;
+    const inline =
+      '\n  var origin = "https://stats.example.com";\n  script.dataset.goatcounter = origin;\n';
+    writeFileSync(
+      path.join(root, "page.html"),
+      `<script src="./a.js"></script><script>${inline}</script>`,
+    );
+    const hash = createHash("sha256").update(inline).digest("base64");
+
+    const response = await app.request("/page.html");
+    const page = response.headers.get("Content-Security-Policy")!;
+    const scripts = page.split("; ").find((rule) => rule.startsWith("script-src"))!;
+    expect(scripts).toBe(
+      `script-src 'self' 'unsafe-eval' 'sha256-${hash}' https://stats.example.com`,
+    );
+    // В собранном index.html есть <base href="/">.
+    expect(page).toContain("base-uri 'self'");
+    expect(page).toContain("worker-src 'self' blob:");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("Permissions-Policy")).toContain("microphone=(self)");
+
+    // Ответ 304 обновляет заголовки в кеше браузера, политика обязана совпасть.
+    const etag = response.headers.get("ETag")!;
+    expect(await policyOf("/page.html", { "If-None-Match": etag })).toBe(page);
+
+    expect(await policyOf("/assets/app-1.js")).toContain("script-src 'self'");
+    expect(await policyOf("/api/ping")).toContain("default-src 'none'");
+    expect(await policyOf("/api/ping")).not.toContain("script-src");
   });
 });

@@ -5,6 +5,7 @@ import {
   PUBLIC_ORIGIN,
   STATIC_DIR,
 } from "./config.js";
+import { filePolicy, PAGE_PERMISSIONS_POLICY } from "./page-security.js";
 import {
   etagMatches,
   isCompressible,
@@ -98,6 +99,8 @@ export function registerStaticHost(
     const compressible = isCompressible(type, version.size);
     context.header("Cache-Control", cacheControl(filePath));
     context.header("ETag", version.etag);
+    context.header("Content-Security-Policy", await filePolicy(filePath, version));
+    context.header("Permissions-Policy", PAGE_PERMISSIONS_POLICY);
     if (compressible) {
       context.header("Vary", "Accept-Encoding", { append: true });
     }
