@@ -333,6 +333,7 @@ export const miscMessages = {
   "toolbar.themeToDark": "切换到深色图表主题",
   "toolbar.refresh": "刷新",
   "toolbar.moveElements": "拖动以移动元素",
+  "toolbar.frameSelect": "框选多个元素（Shift + 拖动）",
   "toolbar.renderOnline": "在 {site} 上生成一次",
   "toolbar.renderOnlineTitle": "一次性在线生成",
   "toolbar.renderOnlineWarning": "图表源码将发送到 {site} 以渲染图表。该网站会收到图表内容。这是一次性生成：之后的编辑仍在本机完成。",

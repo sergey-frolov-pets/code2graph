@@ -6,12 +6,12 @@ import { parseGraphmlToIr } from "@/services/conversion/parse/parse-graphml";
 import errorProcessGraphml from "@/services/graphml/fixtures/fix-error-img-v02.graphml?raw";
 import tccYedGraphml from "@/services/graphml/fixtures/tcc-yed.graphml?raw";
 import { layoutGraph } from "@/services/graphml/graphml-layout";
-import { moveGraphmlEdgeLabel, moveGraphmlNode, routeGraphmlEdge } from "@/services/graphml/graphml-move";
+import { moveGraphmlEdgeLabel, moveGraphmlNodes, routeGraphmlEdge } from "@/services/graphml/graphml-move";
 import { parseGraphml } from "@/services/graphml/graphml-parser";
 import { layoutPlacedGraph } from "@/services/graphml/graphml-routing";
 
 function move(source: string, id: string, x: number, y: number): string {
-  const next = moveGraphmlNode(source, id, { x, y });
+  const next = moveGraphmlNodes(source, [id], { x, y });
   expect(next).not.toBeNull();
   return next ?? "";
 }
@@ -48,7 +48,7 @@ const grouped = `<?xml version="1.0"?>
 </graphml>
 `;
 
-describe("moveGraphmlNode", () => {
+describe("moveGraphmlNodes", () => {
   it("changes only the coordinates of the moved node", () => {
     const next = move(grouped, 'out & "co"', 12.345, -7);
     expect(changedLines(grouped, next)).toEqual([
@@ -65,10 +65,19 @@ describe("moveGraphmlNode", () => {
     expect(next).toContain(">300,10<");
   });
 
+  it("moves several nodes and shifts nested ones only once", () => {
+    const next = moveGraphmlNodes(grouped, ["inner", "box", 'out & "co"'], { x: 30, y: 40 })!;
+    const places = geometries(next);
+    expect(places.get("inner")).toMatchObject({ x: 140, y: 110 });
+    expect(places.get('out & "co"')).toMatchObject({ x: 530, y: 90 });
+    // Оба конца внешней связи сдвинуты, её изгиб едет с ними.
+    expect(next).toContain(">330,50<");
+  });
+
   it("returns null for an unknown node, a zero shift, and broken XML", () => {
-    expect(moveGraphmlNode(grouped, "nope", { x: 1, y: 1 })).toBeNull();
-    expect(moveGraphmlNode(grouped, "inner", { x: 0.001, y: 0 })).toBeNull();
-    expect(moveGraphmlNode("<graphml>", "inner", { x: 1, y: 1 })).toBeNull();
+    expect(moveGraphmlNodes(grouped, ["nope"], { x: 1, y: 1 })).toBeNull();
+    expect(moveGraphmlNodes(grouped, ["inner"], { x: 0.001, y: 0 })).toBeNull();
+    expect(moveGraphmlNodes("<graphml>", ["inner"], { x: 1, y: 1 })).toBeNull();
   });
 
   it("pins the automatic layout before the first move", () => {

@@ -63,6 +63,24 @@
   stroke-width: 3.2;
 }
 
+.preview-viewport.is-frame-mode,
+.preview-viewport.is-frame-mode .graphml-group:not(.is-selected) {
+  cursor: crosshair;
+}
+
+.graphml-node.is-selected > :not(text),
+.graphml-group.is-selected > rect:first-child {
+  stroke: #0969da;
+  stroke-width: 3;
+}
+
+.graphml-frame {
+  fill: rgb(9 105 218 / 10%);
+  stroke: #0969da;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
 .graphml-edge-handle {
   fill: #ffffff;
   stroke: #0969da;

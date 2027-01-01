@@ -5,7 +5,9 @@ import {
   clearOverlay,
   dragEdge,
   dragEdgeLabel,
-  dragNode,
+  dragFrame,
+  dragNodes,
+  markSelectedNodes,
   readScene,
   removeWaypoint,
   showSelectedEdge,
@@ -32,6 +34,8 @@ export interface UseGraphmlDragOptions {
   markup: Ref<string>;
   source: Ref<string | undefined>;
   enabled: Ref<boolean>;
+  /** Протяжка по пустому месту рисует рамку. Без режима то же делает Shift. */
+  frameMode: Ref<boolean>;
   isPanning: Ref<boolean>;
   keepViewOnNextMarkup: (measureShift: () => Point | null) => void;
   onSource: (source: string) => void;
@@ -45,11 +49,14 @@ interface Target {
   edgeIndex?: number;
   handle?: EdgeHandle;
   isLabel?: boolean;
+  isGroup?: boolean;
 }
 
 interface DragState {
   event: PointerEvent;
-  target: Target;
+  /** `null` — пустое место: рамка или щелчок, который снимает выделение. */
+  target: Target | null;
+  isFrame: boolean;
   svg: SVGSVGElement;
   gesture: Gesture | null;
   started: boolean;
@@ -61,7 +68,7 @@ function readHandle(value: string): EdgeHandle {
 
 /**
  * Перетаскивание в превью GraphML по правилам PowerMapper: узлы с притяжкой,
- * изгибы, концы и подписи связей. Результат записывается в исходник.
+ * изгибы, концы и подписи связей, выделение рамкой. Результат записывается в исходник.
  */
 export function useGraphmlDrag(options: UseGraphmlDragOptions) {
   const isDragging = ref(false);
@@ -69,6 +76,9 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
   /** Исходник, который мы отдали и чья картинка ещё не пришла. */
   let pending: { gesture: Gesture | null; source: string } | null = null;
   let selectedEdge: number | null = null;
+  let selectedNodes: ReadonlySet<string> = new Set();
+  /** Нажатие по пустому месту, которое отдали холсту. */
+  let canvasPress: PointerEvent | null = null;
   let lastTap = { at: 0, key: "" };
   let sceneCache: GraphmlScene | null = null;
 
@@ -97,14 +107,36 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
     }
   }
 
+  function selectNodes(ids: Iterable<string>): void {
+    selectedNodes = new Set(ids);
+    const svg = findSvg();
+    if (svg) {
+      markSelectedNodes(svg, selectedNodes);
+    }
+    if (selectedNodes.size > 0 && selectedEdge !== null) {
+      select(null);
+    }
+  }
+
+  function clearSelection(): void {
+    selectNodes([]);
+    if (selectedEdge !== null) {
+      select(null);
+    }
+  }
+
+  function toggleNode(id: string): void {
+    selectNodes(selectedNodes.has(id) ? [...selectedNodes].filter((item) => item !== id) : [...selectedNodes, id]);
+  }
+
   function readTarget(element: Element): Target | null {
     const handle = element.closest<SVGElement>("[data-edge-handle]")?.dataset.edgeHandle;
     if (handle !== undefined && selectedEdge !== null) {
       return { edgeIndex: selectedEdge, handle: readHandle(handle) };
     }
-    const nodeId = element.closest<SVGElement>("[data-node-id]")?.dataset.nodeId;
-    if (nodeId) {
-      return { nodeId };
+    const node = element.closest<SVGElement>("[data-node-id]");
+    if (node?.dataset.nodeId) {
+      return { nodeId: node.dataset.nodeId, isGroup: node.matches(".graphml-group") };
     }
     const index = element.closest<SVGElement>("[data-edge-index]")?.dataset.edgeIndex;
     return index === undefined
@@ -112,16 +144,37 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
       : { edgeIndex: Number(index), isLabel: element.matches("rect, text, text *") };
   }
 
-  function createGesture({ event, target, svg }: DragState): Gesture | null {
+  /** Рамку начинаем с пустого места, с фона группы и со связи, но не с того, что уже выбрано. */
+  function startsFrame(event: PointerEvent, target: Target | null): boolean {
+    if (!options.frameMode.value && !(event.shiftKey && event.pointerType === "mouse")) {
+      return false;
+    }
+    if (!target) {
+      return true;
+    }
+    return target.nodeId === undefined
+      ? target.edgeIndex !== selectedEdge
+      : Boolean(target.isGroup) && !selectedNodes.has(target.nodeId);
+  }
+
+  function createGesture({ event, target, isFrame, svg }: DragState): Gesture | null {
     const current = scene(svg);
     if (!current) {
       return null;
     }
     const start = toGraph(svg, { x: event.clientX, y: event.clientY });
-    if (target.nodeId !== undefined) {
-      return dragNode(current, target.nodeId, start);
+    if (isFrame) {
+      const before = event.shiftKey ? selectedNodes : new Set<string>();
+      const initial = selectedNodes;
+      return dragFrame(current, start, (ids) => selectNodes(ids ? [...before, ...ids] : initial));
     }
-    if (target.edgeIndex === undefined) {
+    if (target?.nodeId !== undefined) {
+      if (!selectedNodes.has(target.nodeId)) {
+        selectNodes([target.nodeId]);
+      }
+      return dragNodes(current, [...selectedNodes], start);
+    }
+    if (target?.edgeIndex === undefined) {
       return null;
     }
     return target.isLabel
@@ -168,7 +221,21 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
     options.onSource(source);
   }
 
-  function onTap({ target, svg }: DragState): void {
+  function onTap({ event, target, svg }: DragState): void {
+    if (!target) {
+      clearSelection();
+      return;
+    }
+    if (target.nodeId !== undefined) {
+      if (options.frameMode.value || event.shiftKey || event.ctrlKey || event.metaKey) {
+        toggleNode(target.nodeId);
+        return;
+      }
+      selectNodes([target.nodeId]);
+    } else if (target.edgeIndex !== undefined && target.edgeIndex !== selectedEdge) {
+      selectNodes([]);
+      select(target.edgeIndex);
+    }
     const key = JSON.stringify(target);
     const now = Date.now();
     if (lastTap.key !== key || now - lastTap.at > PREVIEW_DOUBLE_TAP_MS) {
@@ -190,11 +257,16 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
   function onPointerDown(event: PointerEvent): boolean {
     if (drag) {
       const first = drag.event;
+      canvasPress = null;
       if (event.pointerId !== first.pointerId) {
         cancel();
         options.onPinch([first, event]);
       }
       return true;
+    }
+    if (canvasPress && canvasPress.pointerId !== event.pointerId) {
+      canvasPress = null;
+      return false;
     }
     if (
       !options.enabled.value
@@ -209,18 +281,20 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
     const svg = findSvg();
     const viewport = options.viewportRef.value;
     const target = svg?.contains(event.target) ? readTarget(event.target) : null;
-    const edgeIndex = target?.edgeIndex ?? null;
-    if (edgeIndex !== selectedEdge) {
-      select(edgeIndex);
-    }
-    if (!target || !svg || !viewport) {
+    const isFrame = startsFrame(event, target);
+    if (!svg || !viewport || (!target && !isFrame)) {
+      canvasPress = event;
       return false;
+    }
+    if (!isFrame && target?.edgeIndex !== undefined && target.edgeIndex !== selectedEdge) {
+      selectNodes([]);
+      select(target.edgeIndex);
     }
 
     event.preventDefault();
     viewport.setPointerCapture(event.pointerId);
     window.addEventListener("keydown", onKeydown, true);
-    drag = { event, target, svg, gesture: null, started: false };
+    drag = { event, target, isFrame, svg, gesture: null, started: false };
     return true;
   }
 
@@ -228,7 +302,7 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
     if (event.pointerType === "mouse") {
       return MOUSE_THRESHOLD_PX;
     }
-    return target.nodeId === undefined ? TOUCH_EDGE_THRESHOLD_PX : TOUCH_NODE_THRESHOLD_PX;
+    return target?.edgeIndex !== undefined ? TOUCH_EDGE_THRESHOLD_PX : TOUCH_NODE_THRESHOLD_PX;
   }
 
   function onPointerMove(event: PointerEvent): boolean {
@@ -252,6 +326,12 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
   }
 
   function onPointerUp(event: PointerEvent): boolean {
+    const press = canvasPress;
+    canvasPress = null;
+    if (press?.pointerId === event.pointerId
+      && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) < TOUCH_NODE_THRESHOLD_PX) {
+      clearSelection();
+    }
     if (!drag || event.pointerId !== drag.event.pointerId) {
       return false;
     }
@@ -264,7 +344,9 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
 
     const next = state.gesture?.drop() ?? null;
     if (next === null) {
-      state.gesture?.restore();
+      if (!state.isFrame) {
+        state.gesture?.restore();
+      }
     } else {
       commit(next, state.svg, state.gesture);
     }
@@ -272,6 +354,7 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
   }
 
   function onPointerCancel(event: PointerEvent): boolean {
+    canvasPress = null;
     if (!drag || event.pointerId !== drag.event.pointerId) {
       return false;
     }
@@ -292,8 +375,10 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
       if (options.enabled.value) {
         addEdgeHits(svg);
         select(selectedEdge);
+        const ids = [...svg.querySelectorAll<SVGElement>("[data-node-id]")].map((node) => node.dataset.nodeId ?? "");
+        selectNodes(ids.filter((id) => selectedNodes.has(id)));
       } else {
-        select(null);
+        clearSelection();
       }
     },
     { flush: "post", immediate: true },

@@ -333,6 +333,7 @@ export const miscMessages = {
   "toolbar.themeToDark": "गहरी आरेख थीम पर जाएँ",
   "toolbar.refresh": "ताज़ा करें",
   "toolbar.moveElements": "खींचकर तत्वों को स्थानांतरित करें",
+  "toolbar.frameSelect": "फ़्रेम से कई तत्व चुनें (Shift + खींचें)",
   "toolbar.renderOnline": "{site} पर एक बार बनाएँ",
   "toolbar.renderOnlineTitle": "एक बार की ऑनलाइन जनरेशन",
   "toolbar.renderOnlineWarning": "आरेख का स्रोत आरेख रेंडर करने के लिए {site} पर भेजा जाएगा। उस साइट को आरेख की सामग्री मिल जाएगी। यह एक बार की जनरेशन है: आगे के संपादन इसी डिवाइस पर बनेंगे।",

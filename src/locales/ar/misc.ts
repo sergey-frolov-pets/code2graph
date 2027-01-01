@@ -333,6 +333,7 @@ export const miscMessages = {
   "toolbar.themeToDark": "التبديل إلى سمة مخطط داكنة",
   "toolbar.refresh": "تحديث",
   "toolbar.moveElements": "تحريك العناصر بالسحب",
+  "toolbar.frameSelect": "تحديد عدة عناصر بإطار (Shift + سحب)",
   "toolbar.renderOnline": "توليد مرة واحدة على {site}",
   "toolbar.renderOnlineTitle": "توليد لمرة واحدة عبر الإنترنت",
   "toolbar.renderOnlineWarning": "سيُرسَل مصدر المخطط إلى {site} لرسم المخطط. سيتلقى ذلك الموقع محتوى المخطط. هذا توليد لمرة واحدة، والتعديلات التالية تُرسم على هذا الجهاز.",

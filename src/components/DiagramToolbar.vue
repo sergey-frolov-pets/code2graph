@@ -34,6 +34,7 @@ const props = defineProps<{
   /** Элементы диаграммы можно перетаскивать (GraphML в редакторе). */
   canMoveElements?: boolean;
   moveElements?: boolean;
+  frameMode?: boolean;
 }>();
 
 const COPY_PNG_ACK_MS = 1600;
@@ -52,6 +53,7 @@ const emit = defineEmits<{
   togglePresentation: [];
   renderOnline: [];
   toggleMoveElements: [];
+  toggleFrameMode: [];
 }>();
 
 const { t } = useLocale();
@@ -301,6 +303,16 @@ async function acknowledgeCopiedPng(): Promise<void> {
       @click="emit('toggleMoveElements')"
     >
       <ActionIcon name="move" />
+    </IconButton>
+
+    <IconButton
+      v-if="canMoveElements && moveElements"
+      :label="t('toolbar.frameSelect')"
+      :pressed="frameMode"
+      data-testid="preview-frame-select"
+      @click="emit('toggleFrameMode')"
+    >
+      <ActionIcon name="frame-select" />
     </IconButton>
 
     <IconButton

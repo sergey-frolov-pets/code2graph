@@ -195,6 +195,8 @@ function toggleMoveElements(): void {
   moveElements.value = !moveElements.value;
   writeStorageItem(MOVE_ELEMENTS_STORAGE_KEY, moveElements.value ? "on" : MOVE_ELEMENTS_OFF);
 }
+/** Режим рамки нужен прежде всего пальцу: у мыши для этого есть Shift. */
+const frameMode = ref(false);
 const nodeMoveActive = computed(
   () =>
     canMoveElements.value
@@ -208,6 +210,7 @@ const elementDrag = useGraphmlDrag({
   markup: previewMarkup,
   source: toRef(props, "source"),
   enabled: nodeMoveActive,
+  frameMode,
   isPanning: computed(() => isDragging.value || isPinching.value),
   keepViewOnNextMarkup,
   onSource: (value) => {
@@ -383,7 +386,9 @@ watch(
           :online-render-label="onlineRenderLabel"
           :can-move-elements="canMoveElements"
           :move-elements="moveElements"
+          :frame-mode="frameMode"
           @toggle-move-elements="toggleMoveElements"
+          @toggle-frame-mode="frameMode = !frameMode"
           @toggle-presentation="onTogglePresentation"
           @render-now="emit('renderNow')"
           @render-online="emit('renderOnline')"
@@ -445,6 +450,7 @@ watch(
             'is-dragging': isDragging || elementDrag.isDragging.value,
             'is-pinching': isPinching,
             'is-node-move': nodeMoveActive,
+            'is-frame-mode': nodeMoveActive && frameMode,
           }"
           :style="transparentPreview ? undefined : { background: previewBackground }"
           @pointerdown="onViewportPointerDown"

@@ -156,9 +156,9 @@ function shiftNode(source: string, graph: SourceGraph, node: SourceElement, delt
   return edits;
 }
 
-/** Узел и всё, что лежит внутри него. */
-export function subtreeIds(nodes: GraphmlNode[], rootId: string): Set<string> {
-  const ids = new Set([rootId]);
+/** Узлы и всё, что лежит внутри них. */
+export function subtreeIds(nodes: GraphmlNode[], rootIds: Iterable<string>): Set<string> {
+  const ids = new Set(rootIds);
   for (const node of nodes) {
     if (node.parentId && ids.has(node.parentId)) {
       ids.add(node.id);
@@ -539,10 +539,10 @@ export function moveGraphmlEdgeLabel(source: string, index: number, center: Poly
 }
 
 /**
- * Сдвигает узел вместе с вложенными и возвращает новый исходник GraphML.
- * `null` — исходник не разбирается, такого узла нет или сдвиг нулевой.
+ * Сдвигает узлы вместе с вложенными и возвращает новый исходник GraphML.
+ * `null` — исходник не разбирается, таких узлов нет или сдвиг нулевой.
  */
-export function moveGraphmlNode(source: string, nodeId: string, delta: PolyPoint): string | null {
+export function moveGraphmlNodes(source: string, nodeIds: string[], delta: PolyPoint): string | null {
   const shift = {
     x: Math.round(delta.x * COORDINATE_PRECISION) / COORDINATE_PRECISION,
     y: Math.round(delta.y * COORDINATE_PRECISION) / COORDINATE_PRECISION,
@@ -553,15 +553,22 @@ export function moveGraphmlNode(source: string, nodeId: string, delta: PolyPoint
 
   try {
     const open = openForEdit(source);
-    const element = open?.graph.nodes.get(nodeId);
-    if (!open || !element) {
+    if (!open) {
       return null;
     }
 
     const { source: current, parsed, graph } = open;
-    const moved = subtreeIds(parsed.nodes, nodeId);
+    const known = parsed.nodes.filter((node) => nodeIds.includes(node.id));
+    const moved = subtreeIds(parsed.nodes, known.map((node) => node.id));
+    // Координаты вложенных узлов отсчитываются от группы: они едут вместе с ней.
+    const elements = known
+      .filter((node) => !node.parentId || !moved.has(node.parentId))
+      .flatMap((node) => graph.nodes.get(node.id) ?? []);
+    if (elements.length === 0) {
+      return null;
+    }
     const shifted = applySourceEdits(current, [
-      ...shiftNode(current, graph, element, shift),
+      ...elements.flatMap((element) => shiftNode(current, graph, element, shift)),
       ...shiftInnerBends(current, parsed, graph, moved, shift),
       ...writeEdgeData(current, graph, edgesAfterMove(parsed, moved, shift)),
     ]);

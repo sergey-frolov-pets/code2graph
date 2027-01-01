@@ -333,6 +333,7 @@ export const miscMessages = {
   "toolbar.themeToDark": "暗い図のテーマに切り替え",
   "toolbar.refresh": "更新",
   "toolbar.moveElements": "ドラッグで要素を移動",
+  "toolbar.frameSelect": "枠で複数の要素を選択（Shift+ドラッグ）",
   "toolbar.renderOnline": "{site} で一度だけ生成",
   "toolbar.renderOnlineTitle": "オンラインでの一回限りの生成",
   "toolbar.renderOnlineWarning": "図のソースは図を描画するために {site} へ送信されます。そのサイトは図の内容を受け取ります。これは一回限りの生成で、その後の編集は端末上で描画されます。",

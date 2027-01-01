@@ -35,6 +35,7 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
+  SquareDashedMousePointer,
   SquarePen,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -99,7 +100,8 @@ export type ActionIconName =
   | "split-horizontal"
   | "center-line"
   | "fit"
-  | "move";
+  | "move"
+  | "frame-select";
 
 const props = withDefaults(
   defineProps<{
@@ -160,6 +162,7 @@ const ICON_MAP: Record<ActionIconName, Component> = {
   "center-line": AlignHorizontalSpaceAround,
   fit: Expand,
   move: Move,
+  "frame-select": SquareDashedMousePointer,
 };
 
 const iconComponent = computed(() => ICON_MAP[props.name]);

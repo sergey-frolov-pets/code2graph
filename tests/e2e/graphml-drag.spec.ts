@@ -94,4 +94,49 @@ test.describe("GraphML drag", () => {
     await expect(editor).not.toHaveValue(/<data key="via">/);
     await expect(page.locator("[data-edge-handle]")).toHaveCount(2);
   });
+
+  test("selects nodes with a frame and moves them together", async ({ page }) => {
+    const editor = page.locator(".code-editor__textarea");
+    const original = await editor.inputValue();
+    const nodes = page.locator(".preview-content .graphml-node");
+    const selected = page.locator(".preview-content .graphml-node.is-selected");
+    const first = await nodes.nth(0).boundingBox();
+    const second = await nodes.nth(1).boundingBox();
+    if (!first || !second) {
+      throw new Error("nodes are not visible");
+    }
+    const frame = async (): Promise<void> => {
+      await page.mouse.move(first.x - 10, first.y - 20);
+      await page.mouse.down();
+      await page.mouse.move(second.x + 5, second.y + 5);
+      await page.mouse.move(second.x + 15, second.y + second.height + 10);
+      await page.mouse.up();
+    };
+
+    await page.keyboard.down("Shift");
+    await frame();
+    await page.keyboard.up("Shift");
+    await expect(selected).toHaveCount(2);
+    await expect(editor).toHaveValue(original);
+
+    await drag(page, nodes.nth(0), 0, 60);
+    await expect(editor).not.toHaveValue(original);
+    await expect(selected).toHaveCount(2);
+    for (const [index, before] of [first, second].entries()) {
+      const after = await nodes.nth(index).boundingBox();
+      expect(Math.abs((after?.y ?? 0) - before.y - 60)).toBeLessThan(3);
+    }
+
+    // Щелчок по пустому месту снимает выделение, кнопка включает рамку без Shift.
+    await page.mouse.click(first.x + 5, first.y - 20);
+    await expect(selected).toHaveCount(0);
+    await page.getByTestId("preview-frame-select").click();
+    await page.mouse.move(first.x - 10, first.y - 20);
+    await page.mouse.down();
+    await page.mouse.move(first.x + 20, first.y + 90);
+    await page.mouse.up();
+    await expect(selected).toHaveCount(1);
+    await nodes.nth(1).click();
+    await expect(selected).toHaveCount(2);
+  });
 });

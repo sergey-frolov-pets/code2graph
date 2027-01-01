@@ -2,7 +2,7 @@
 import {
   followNodes,
   moveGraphmlEdgeLabel,
-  moveGraphmlNode,
+  moveGraphmlNodes,
   routeGraphmlEdge,
   subtreeIds,
 } from "@/services/graphml/graphml-move";
@@ -19,6 +19,7 @@ import {
 import type {
   GraphmlEdge,
   GraphmlEdgeAnchor,
+  GraphmlGeometry,
   ParsedGraphml,
   PolyPoint,
 } from "@/services/graphml/graphml-types";
@@ -254,16 +255,12 @@ function drawGuides(scene: GraphmlScene, guides: Guide[]): void {
   }
 }
 
-export function dragNode(scene: GraphmlScene, nodeId: string, start: PolyPoint): Gesture | null {
+export function dragNodes(scene: GraphmlScene, nodeIds: string[], start: PolyPoint): Gesture {
   const { graph, svg } = scene;
-  const node = graph.nodes.find((item) => item.id === nodeId);
-  const box = node?.geometry;
-  if (!box) {
-    return null;
-  }
-  const moved = subtreeIds(graph.nodes, nodeId);
+  const moved = subtreeIds(graph.nodes, nodeIds);
   const cards = leafCards(graph);
-  const snaps = cards.some((card) => card.id === nodeId);
+  // К соседям притягивается только одиночный узел, как в PowerMapper.
+  const box = nodeIds.length === 1 ? cards.find((card) => card.id === nodeIds[0]) : undefined;
   const elements = [...svg.querySelectorAll<SVGElement>("[data-node-id]")]
     .filter((element) => moved.has(element.dataset.nodeId ?? ""));
   const edges = graph.edges.flatMap((edge, index) =>
@@ -276,8 +273,8 @@ export function dragNode(scene: GraphmlScene, nodeId: string, start: PolyPoint):
     move(pointer, free) {
       delta = { x: pointer.x - start.x, y: pointer.y - start.y };
       let guides: Guide[] = [];
-      if (snaps && !free) {
-        const snapped = snapCard(cards, nodeId, box.x + delta.x, box.y + delta.y, box.width, box.height);
+      if (box && !free) {
+        const snapped = snapCard(cards, box.id, box.x + delta.x, box.y + delta.y, box.width, box.height);
         delta = { x: snapped.x - box.x, y: snapped.y - box.y };
         guides = snapped.guides;
       }
@@ -308,12 +305,67 @@ export function dragNode(scene: GraphmlScene, nodeId: string, start: PolyPoint):
     },
     drop() {
       drawGuides(scene, []);
-      return moveGraphmlNode(scene.source, nodeId, delta);
+      return moveGraphmlNodes(scene.source, nodeIds, delta);
     },
     restore() {
       drawGuides(scene, []);
       elements.forEach((element) => element.removeAttribute("transform"));
       edges.forEach(({ painter }) => painter.restore());
+    },
+  };
+}
+
+export function markSelectedNodes(svg: SVGSVGElement, ids: ReadonlySet<string>): void {
+  for (const element of svg.querySelectorAll<SVGElement>("[data-node-id]")) {
+    element.classList.toggle("is-selected", ids.has(element.dataset.nodeId ?? ""));
+  }
+}
+
+/** Узлы, которых рамка коснулась, и группы, которые попали в неё целиком. */
+function nodesInFrame(graph: ParsedGraphml, frame: GraphmlGeometry): string[] {
+  const leaves = new Set(leafCards(graph).map((card) => card.id));
+  const right = frame.x + frame.width;
+  const bottom = frame.y + frame.height;
+  return graph.nodes.flatMap(({ id, geometry: box }) => {
+    if (!box) {
+      return [];
+    }
+    const inside = leaves.has(id)
+      ? box.x < right && box.x + box.width > frame.x && box.y < bottom && box.y + box.height > frame.y
+      : box.x >= frame.x && box.x + box.width <= right && box.y >= frame.y && box.y + box.height <= bottom;
+    return inside ? [id] : [];
+  });
+}
+
+/** Рамка выделения. Исходник не меняет, найденные узлы отдаёт по ходу движения. */
+export function dragFrame(
+  scene: GraphmlScene,
+  start: PolyPoint,
+  onNodes: (ids: string[] | null) => void,
+): Gesture {
+  const rect = svgElement("rect", { class: "graphml-frame" });
+  overlay(scene.svg).append(rect);
+  return {
+    move(pointer) {
+      const frame = {
+        x: Math.min(start.x, pointer.x),
+        y: Math.min(start.y, pointer.y),
+        width: Math.abs(pointer.x - start.x),
+        height: Math.abs(pointer.y - start.y),
+      };
+      rect.setAttribute("x", String(frame.x + scene.origin.x));
+      rect.setAttribute("y", String(frame.y + scene.origin.y));
+      rect.setAttribute("width", String(frame.width));
+      rect.setAttribute("height", String(frame.height));
+      onNodes(nodesInFrame(scene.graph, frame));
+    },
+    drop() {
+      rect.remove();
+      return null;
+    },
+    restore() {
+      rect.remove();
+      onNodes(null);
     },
   };
 }
