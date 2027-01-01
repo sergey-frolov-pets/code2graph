@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "转换路径已被阻止。",
   "conversion.loss.layout": "使用自动布局，不再保留源坐标",
   "conversion.loss.styles": "颜色、classDef 与 skinparam",
+  "conversion.loss.effects": "字体、阴影和渐变",
   "conversion.loss.nodeShapes": "节点形状（菱形、体育场形、圆形）",
   "conversion.loss.subgraphs": "子图、包与边界",
   "conversion.loss.classMembers": "类的字段与方法",

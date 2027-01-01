@@ -1,6 +1,7 @@
 import { hasAbsoluteGeometry } from "@/services/graphml/graphml-layout";
+import { hasOwnRoute, withoutOwnRoute } from "@/services/graphml/graphml-edge-route";
 import { escapeXml, parseGraphml } from "@/services/graphml/graphml-parser";
-import { hasOwnRoute, placeGraph } from "@/services/graphml/graphml-routing";
+import { placeGraph } from "@/services/graphml/graphml-routing";
 import {
   applySourceEdits,
   childrenNamed,
@@ -468,12 +469,9 @@ export function followNodes(edge: GraphmlEdge, moved: Set<string>, delta: PolyPo
   }
   const shift = (point: PolyPoint): PolyPoint => ({ x: point.x + delta.x, y: point.y + delta.y });
   return {
-    ...edge,
+    ...(movesSource && movesTarget ? edge : withoutOwnRoute(edge)),
     via: edge.via?.map(shift),
     labelAt: edge.labelAt && shift(edge.labelAt),
-    ...(movesSource && movesTarget
-      ? {}
-      : { bends: undefined, sourceOffset: undefined, targetOffset: undefined }),
   };
 }
 

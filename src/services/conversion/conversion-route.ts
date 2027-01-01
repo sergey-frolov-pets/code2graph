@@ -12,9 +12,10 @@ export function getTargetKindOptions(
   source: string,
   sourceFormat: DiagramFormat,
   targetFormat: DiagramFormat,
+  traceable = false,
 ): TargetKindOption[] {
   const kind = classifyDiagramKind(source, sourceFormat);
-  return listTargetKindOptions(kind, sourceFormat, targetFormat);
+  return listTargetKindOptions(kind, sourceFormat, targetFormat, traceable);
 }
 
 /** A format is reachable when the source kind or any relevant projected kind can be emitted in it. */
@@ -22,8 +23,9 @@ export function isTargetFormatBlocked(
   source: string,
   sourceFormat: DiagramFormat,
   targetFormat: DiagramFormat,
+  traceable = false,
 ): boolean {
-  return getTargetKindOptions(source, sourceFormat, targetFormat).length === 0;
+  return getTargetKindOptions(source, sourceFormat, targetFormat, traceable).length === 0;
 }
 
 export function isVisualModeBlocked(
@@ -32,8 +34,9 @@ export function isVisualModeBlocked(
   targetFormat: DiagramFormat,
   mode: ConversionMode,
   targetKind?: DiagramKind,
+  traceable = false,
 ): boolean {
-  if (mode !== "visual") {
+  if (mode !== "visual" || traceable) {
     return false;
   }
 

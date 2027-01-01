@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "Маршрут конвертации заблокирован.",
   "conversion.loss.layout": "Автоматическая раскладка вместо исходных координат",
   "conversion.loss.styles": "Цвета, classDef и skinparam",
+  "conversion.loss.effects": "Шрифты, тени и градиенты",
   "conversion.loss.nodeShapes": "Формы узлов (ромб, стадия, круг)",
   "conversion.loss.subgraphs": "Подграфы, package и boundary",
   "conversion.loss.classMembers": "Поля и методы классов",

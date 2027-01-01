@@ -306,9 +306,10 @@ async function acknowledgeCopiedPng(): Promise<void> {
     </IconButton>
 
     <IconButton
-      v-if="canMoveElements && moveElements"
+      v-if="canMoveElements"
       :label="t('toolbar.frameSelect')"
-      :pressed="frameMode"
+      :pressed="moveElements && frameMode"
+      :disabled="!moveElements"
       data-testid="preview-frame-select"
       @click="emit('toggleFrameMode')"
     >

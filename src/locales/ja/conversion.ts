@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "変換経路はブロックされています。",
   "conversion.loss.layout": "ソースの座標ではなく、自動レイアウトになります",
   "conversion.loss.styles": "色、classDef、skinparam",
+  "conversion.loss.effects": "フォント、影、グラデーション",
   "conversion.loss.nodeShapes": "ノードの形（ひし形、スタジアム、円）",
   "conversion.loss.subgraphs": "サブグラフ、パッケージ、境界",
   "conversion.loss.classMembers": "クラスのフィールドとメソッド",

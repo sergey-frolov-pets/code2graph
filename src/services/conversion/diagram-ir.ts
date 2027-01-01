@@ -236,6 +236,17 @@ export interface DiagramSequenceBlock {
   afterEdgeIndex: number;
 }
 
+/** Событие между сообщениями: `at` — номер сообщения, перед которым оно стоит. */
+export interface DiagramSequenceEvent {
+  type: "open" | "split" | "close" | "note" | "divider" | "activate" | "deactivate";
+  at: number;
+  label?: string;
+  /** Вид рамки: alt, loop, group… */
+  frame?: string;
+  nodes?: string[];
+  side?: string;
+}
+
 export interface DiagramWireframeControl {
   kind: "heading" | "input" | "button" | "link" | "item" | "card" | "checkbox" | "text";
   label: string;
@@ -275,6 +286,8 @@ export interface DiagramIRExtras {
   classMembers?: Record<string, DiagramClassMember[]>;
   entityAttributes?: Record<string, DiagramEntityAttribute[]>;
   sequenceBlocks?: DiagramSequenceBlock[];
+  sequenceEvents?: DiagramSequenceEvent[];
+  sequenceNumbered?: boolean;
   wireframeScreens?: DiagramWireframeScreen[];
   notes?: DiagramNote[];
   systemBoundary?: string;

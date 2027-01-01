@@ -1,3 +1,8 @@
+import type {
+  GraphmlEdgeVisual,
+  GraphmlNodeVisual,
+} from "@/services/graphml/graphml-visual";
+
 export const NODE_WIDTH = 140;
 export const NODE_HEIGHT = 44;
 export const NODE_RX = 6;
@@ -74,6 +79,25 @@ export const NON_LABEL_ATTRS = new Set([
   TARGET_ANCHOR_ATTR_NAME,
   LABEL_AT_ATTR_NAME,
   ROUTE_ATTR_NAME,
+  "radius",
+  "strokeWidth",
+  "vector",
+  "textLayout",
+  "noLabel",
+  "layer",
+  "bends",
+  "curve",
+  "sourcePort",
+  "targetPort",
+  "sourceArrow",
+  "targetArrow",
+  "labelOffset",
+  "sourceLabelOffset",
+  "targetLabelOffset",
+  "labelSize",
+  "labelColor",
+  "labelFill",
+  "labelStyle",
 ]);
 export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const HEX_ALPHA_PATTERN = /^#([0-9a-fA-F]{8})$/;
@@ -131,6 +155,7 @@ export const NODE_SHAPES = [
   "trapezoid2",
   "predefinedProcess",
   "note",
+  "none",
 ] as const;
 
 export type GraphmlNodeShape = (typeof NODE_SHAPES)[number];
@@ -179,6 +204,7 @@ export interface GraphmlNode {
   isGroup: boolean;
   lanes?: GraphmlLane[];
   headerHeight?: number;
+  visual?: GraphmlNodeVisual;
 }
 
 export const ANCHOR_SIDES = ["top", "right", "bottom", "left"] as const;
@@ -205,6 +231,10 @@ export interface GraphmlEdge {
   sourceAnchor?: GraphmlEdgeAnchor;
   targetAnchor?: GraphmlEdgeAnchor;
   labelAt?: PolyPoint;
+  /** Точные концы линии от центра узла: их не подрезают по контуру фигуры. */
+  sourcePort?: PolyPoint;
+  targetPort?: PolyPoint;
+  visual?: GraphmlEdgeVisual;
 }
 
 export interface ParsedGraphml {
@@ -262,4 +292,5 @@ export interface EdgeLayout {
   labelPinned: boolean;
   /** Ломаная автоматической трассы: углы скругляются. */
   rounded: boolean;
+  visual?: GraphmlEdgeVisual;
 }

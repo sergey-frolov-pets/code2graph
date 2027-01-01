@@ -68,10 +68,15 @@
   cursor: crosshair;
 }
 
-.graphml-node.is-selected > :not(text),
+.graphml-node.is-selected > :first-child:not(g, text),
 .graphml-group.is-selected > rect:first-child {
   stroke: #0969da;
   stroke-width: 3;
+}
+
+/* У фигуры из готового рисунка своего контура нет. */
+.graphml-node.is-selected {
+  filter: drop-shadow(0 0 1.5px #0969da);
 }
 
 .graphml-frame {

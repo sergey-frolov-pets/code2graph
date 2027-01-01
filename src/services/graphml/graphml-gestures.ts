@@ -54,7 +54,6 @@ export interface GraphmlScene {
   source: string;
   graph: ParsedGraphml;
   routes: (PolyPoint[] | undefined)[];
-  labels: (PolyPoint | undefined)[];
   origin: PolyPoint;
 }
 
@@ -73,7 +72,6 @@ export function readScene(svg: SVGSVGElement, source: string): GraphmlScene | nu
       source,
       graph,
       routes: routes.map((route) => route?.points),
-      labels: routes.map((route) => route?.labelPoint),
       origin: readOrigin(svg),
     };
   } catch {
@@ -179,9 +177,9 @@ function drawHandles(
   }
 }
 
-/** Изгибы, за которые можно взяться: ручные или пришедшие с файлом. */
+/** Изгибы, за которые можно взяться: ручные или пришедшие с файлом. У кривой это опорные точки, не изгибы. */
 function editableVia(edge: GraphmlEdge): PolyPoint[] {
-  return edge.via ?? edge.bends ?? [];
+  return edge.via ?? (edge.visual?.curve === "bezier" ? [] : edge.bends ?? []);
 }
 
 export function showSelectedEdge(scene: GraphmlScene, index: number): boolean {
@@ -215,13 +213,27 @@ export function showSelectedEdge(scene: GraphmlScene, index: number): boolean {
   return true;
 }
 
+/** Подпись самой связи, без подписей у её концов. */
+const LABEL_SELECTOR = ":scope > rect, :scope > text, :scope > [data-edge-text=label]";
+
+function labelCenter(scene: GraphmlScene, index: number): PolyPoint | undefined {
+  const label = edgeElement(scene.svg, index)?.querySelector<SVGGraphicsElement>(LABEL_SELECTOR);
+  const box = label?.getBBox();
+  return box && { x: box.x + box.width / 2 - scene.origin.x, y: box.y + box.height / 2 - scene.origin.y };
+}
+
 /** Картинка одной связи на время жеста. */
 function edgePainter(scene: GraphmlScene, index: number) {
   const element = edgeElement(scene.svg, index);
   const paths = [...(element?.querySelectorAll("path") ?? [])];
   const initial = paths[0]?.getAttribute("d") ?? "";
-  const labels = [...(element?.querySelectorAll<SVGElement>("rect, text") ?? [])];
-  const labelAt = scene.labels[index];
+  const labels = [...(element?.querySelectorAll<SVGElement>(LABEL_SELECTOR) ?? [])];
+  const labelAt = labelCenter(scene, index);
+  const initialPoints = scene.routes[index] ?? [];
+  const endTexts = (["source", "target"] as const).flatMap((end) => {
+    const text = element?.querySelector(`[data-edge-text=${end}]`);
+    return text ? [{ text, at: end === "source" ? 0 : -1 }] : [];
+  });
   return {
     translate(delta: PolyPoint): void {
       element?.setAttribute("transform", `translate(${delta.x} ${delta.y})`);
@@ -229,6 +241,13 @@ function edgePainter(scene: GraphmlScene, index: number) {
     route(points: PolyPoint[], label: PolyPoint | undefined): void {
       const d = pathOf(scene, points);
       paths.forEach((path) => path.setAttribute("d", d));
+      for (const { text, at } of endTexts) {
+        const before = initialPoints.at(at);
+        const after = points.at(at);
+        if (before && after) {
+          text.setAttribute("transform", `translate(${after.x - before.x} ${after.y - before.y})`);
+        }
+      }
       if (label && labelAt) {
         this.shiftLabel({ x: label.x - labelAt.x, y: label.y - labelAt.y });
       }
@@ -239,7 +258,7 @@ function edgePainter(scene: GraphmlScene, index: number) {
     restore(): void {
       element?.removeAttribute("transform");
       paths.forEach((path) => path.setAttribute("d", initial));
-      labels.forEach((item) => item.removeAttribute("transform"));
+      [...labels, ...endTexts.map(({ text }) => text)].forEach((item) => item.removeAttribute("transform"));
     },
   };
 }
@@ -465,15 +484,10 @@ export function dragEdge(
 }
 
 export function dragEdgeLabel(scene: GraphmlScene, index: number, start: PolyPoint): Gesture | null {
-  const box = edgeElement(scene.svg, index)?.querySelector("rect");
-  if (!box) {
+  const center = labelCenter(scene, index);
+  if (!center) {
     return null;
   }
-  const read = (name: string): number => Number(box.getAttribute(name));
-  const center = {
-    x: read("x") + read("width") / 2 - scene.origin.x,
-    y: read("y") + read("height") / 2 - scene.origin.y,
-  };
   const painter = edgePainter(scene, index);
   let delta: PolyPoint = { x: 0, y: 0 };
   return {

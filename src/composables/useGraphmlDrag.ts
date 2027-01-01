@@ -141,7 +141,9 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
     const index = element.closest<SVGElement>("[data-edge-index]")?.dataset.edgeIndex;
     return index === undefined
       ? null
-      : { edgeIndex: Number(index), isLabel: element.matches("rect, text, text *") };
+      : { edgeIndex: Number(index), isLabel: element.matches("rect, text, text *")
+            && !element.closest("[data-edge-text=source], [data-edge-text=target]"),
+        };
   }
 
   /** Рамку начинаем с пустого места, с фона группы и со связи, но не с того, что уже выбрано. */

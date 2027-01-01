@@ -4,6 +4,7 @@
  * с файлом (изгибы и порты yEd), остаются авторскими.
  */
 import type dagre from "dagre";
+import { hasOwnRoute } from "@/services/graphml/graphml-edge-route";
 import {
   clipPolygon,
   edgeLabelSize,
@@ -85,12 +86,6 @@ export function placeGraph(graph: ParsedGraphml, direction = graph.direction): P
   };
 }
 
-/** yEd пишет нулевые смещения у каждой связи: это ещё не авторская трасса. */
-export function hasOwnRoute(edge: GraphmlEdge): boolean {
-  return Boolean(edge.bends?.length)
-    || [edge.sourceOffset, edge.targetOffset].some((offset) => offset && (offset.x !== 0 || offset.y !== 0));
-}
-
 export function anchorAlong(box: GraphmlGeometry, anchor: GraphmlEdgeAnchor): number {
   return anchor.side === "top" || anchor.side === "bottom"
     ? box.x + box.width * anchor.ratio
@@ -104,7 +99,7 @@ function toCard(node: GraphmlNode): PortCard {
 function containerIds(nodes: GraphmlNode[]): Set<string> {
   return new Set(nodes.flatMap((node) => [
     ...(node.parentId ? [node.parentId] : []),
-    ...(node.isGroup ? [node.id] : []),
+    ...(node.isGroup || node.visual?.back ? [node.id] : []),
   ]));
 }
 
@@ -119,7 +114,7 @@ function isInside(nodes: Map<string, GraphmlNode>, id: string, ancestor: string)
 /** Якорь стоит на габаритном прямоугольнике. Доводим его до контура фигуры. */
 function landOnShape(node: GraphmlNode, point: PolyPoint, normal: PolyPoint): PolyPoint {
   const box = node.geometry;
-  if (!box || node.shape === "rectangle" || node.shape === "predefinedProcess") {
+  if (!box || ["rectangle", "none"].includes(node.shape) || node.shape === "predefinedProcess") {
     return point;
   }
   if (node.shape === "ellipse") {

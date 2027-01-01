@@ -6,6 +6,7 @@ import { parseGraphmlToIr } from "@/services/conversion/parse/parse-graphml";
 import errorProcessGraphml from "@/services/graphml/fixtures/fix-error-img-v02.graphml?raw";
 import tccYedGraphml from "@/services/graphml/fixtures/tcc-yed.graphml?raw";
 import { layoutGraph } from "@/services/graphml/graphml-layout";
+import { hasOwnRoute } from "@/services/graphml/graphml-edge-route";
 import { moveGraphmlEdgeLabel, moveGraphmlNodes, routeGraphmlEdge } from "@/services/graphml/graphml-move";
 import { parseGraphml } from "@/services/graphml/graphml-parser";
 import { layoutPlacedGraph } from "@/services/graphml/graphml-routing";
@@ -20,9 +21,9 @@ function geometries(source: string) {
   return new Map(parseGraphml(source).nodes.map((node) => [node.id, node.geometry]));
 }
 
-function changedLines(before: string, after: string): string[] {
-  const old = before.split("\n");
-  return after.split("\n").filter((line, index) => line !== old[index]);
+function newLines(before: string, after: string): string[] {
+  const old = new Set(before.split("\n"));
+  return after.split("\n").filter((line) => !old.has(line));
 }
 
 const grouped = `<?xml version="1.0"?>
@@ -49,10 +50,12 @@ const grouped = `<?xml version="1.0"?>
 `;
 
 describe("moveGraphmlNodes", () => {
-  it("changes only the coordinates of the moved node", () => {
+  it("changes only the moved node and the route of its edge", () => {
     const next = move(grouped, 'out & "co"', 12.345, -7);
-    expect(changedLines(grouped, next)).toEqual([
+    expect(newLines(grouped, next)).toEqual([
+      '  <key id="route" for="edge" attr.name="route" attr.type="string"/>',
       `    <node id='out &amp; "co"'><data key="px">512.35</data><data key="py">43</data><data key="w">80</data><data key="h">40</data></node>`,
+      `    <edge source="inner" target='out &amp; "co"'><data key="l">out</data><data key="b">300,10</data><data key="route">auto</data></edge>`,
     ]);
   });
 
@@ -217,6 +220,21 @@ describe("manual edge routes", () => {
       via: [{ x: 230, y: 55 }],
       labelAt: { x: 40, y: 15 },
     });
+  });
+
+  it("reroutes an edge with its own curve and ports but keeps its end labels", () => {
+    const names = ["curve", "sourcePort", "targetPort", "targetArrow", "label", "targetLabel", "labelOffset", "targetLabelOffset"];
+    const values = ["rounded", "0,20", "0,-20", "triangle", "go", "1", "5,5", "8,-8"];
+    const own = `<graphml>${names.map((name) => `<key id="${name}" for="edge" attr.name="${name}"/>`).join("")}`
+      + '<graph edgedefault="directed"><node id="a"/><node id="b"/><edge source="a" target="b">'
+      + names.map((name, index) => `<data key="${name}">${values[index]}</data>`).join("")
+      + "</edge></graph></graphml>";
+    expect(hasOwnRoute(parseGraphml(own).edges[0]!)).toBe(true);
+    const edge = parseGraphml(move(own, "b", 30, -5)).edges[0]!;
+    expect(hasOwnRoute(edge)).toBe(false);
+    expect(edge.visual?.labelOffset).toBeUndefined();
+    expect(edge.visual?.targetLabelOffset).toEqual({ x: 8, y: -8 });
+    expect(edge.visual?.targetArrow).toBe("triangle");
   });
 
   it("returns null for an unknown edge and broken XML", () => {

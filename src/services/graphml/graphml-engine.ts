@@ -18,6 +18,19 @@ import {
 } from "@/services/graphml/graphml-parser";
 import { layoutPlacedGraph, placeGraph } from "@/services/graphml/graphml-routing";
 import { LINK_CORNER, roundedPath } from "@/services/powermap-studio/layout/link";
+import {
+  arrowMarkerId,
+  buildCurvePath,
+  edgeTexts,
+  edgeTextSize,
+  renderArrowMarker,
+  renderEdgeText,
+  renderTextLayout,
+  renderVector,
+  type GraphmlArrowKind,
+  type GraphmlNodeVisual,
+  type Ink,
+} from "@/services/graphml/graphml-visual";
 import { applyMarkedAspectFrame } from "@/utils/svg-aspect-frame";
 import {
   DASHED_STROKE_PATTERN,
@@ -29,6 +42,7 @@ import {
   GROUP_LABEL_INSET_X,
   GROUP_LABEL_OUTSET,
   LANE_LABEL_FONT_SIZE,
+  LIGHT_TEXT,
   NODE_RX,
   PREDEFINED_PROCESS_BAR_MAX,
   PREDEFINED_PROCESS_BAR_RATIO,
@@ -66,15 +80,22 @@ function renderNodeShape(
   fill: string,
   stroke: string,
   dashed: boolean,
+  visual?: GraphmlNodeVisual,
 ): string {
-  const dash = dashed ? ` stroke-dasharray="${DASHED_STROKE_PATTERN}"` : "";
-  const paint = `fill="${fill}" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"${dash}`;
+  if (shape === "none") {
+    return "";
+  }
+
+  const pattern = visual?.dash ?? (dashed ? DASHED_STROKE_PATTERN : undefined);
+  const dash = pattern ? ` stroke-dasharray="${pattern}"` : "";
+  const strokeWidth = formatCoord(visual?.strokeWidth ?? STROKE_WIDTH);
+  const paint = `fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${dash}`;
   if (shape === "ellipse") {
     return `<ellipse cx="${formatCoord(x + width / 2)}" cy="${formatCoord(y + height / 2)}" rx="${formatCoord(width / 2)}" ry="${formatCoord(height / 2)}" ${paint}/>`;
   }
 
   if (shape === "rectangle") {
-    return `<rect x="${formatCoord(x)}" y="${formatCoord(y)}" width="${formatCoord(width)}" height="${formatCoord(height)}" rx="${NODE_RX}" ${paint}/>`;
+    return `<rect x="${formatCoord(x)}" y="${formatCoord(y)}" width="${formatCoord(width)}" height="${formatCoord(height)}" rx="${formatCoord(visual?.radius ?? NODE_RX)}" ${paint}/>`;
   }
 
   if (shape === "note") {
@@ -83,8 +104,8 @@ function renderNodeShape(
     const foldX = formatCoord(x + width - fold);
     const foldY = formatCoord(y + fold);
     return `${renderPolygon(outline, paint)}
-  <line x1="${foldX}" y1="${formatCoord(y)}" x2="${foldX}" y2="${foldY}" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"/>
-  <line x1="${foldX}" y1="${foldY}" x2="${formatCoord(x + width)}" y2="${foldY}" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"/>`;
+  <line x1="${foldX}" y1="${formatCoord(y)}" x2="${foldX}" y2="${foldY}" stroke="${stroke}" stroke-width="${strokeWidth}"/>
+  <line x1="${foldX}" y1="${foldY}" x2="${formatCoord(x + width)}" y2="${foldY}" stroke="${stroke}" stroke-width="${strokeWidth}"/>`;
   }
 
   const outline = shapeOutline(shape, x, y, width, height);
@@ -137,6 +158,9 @@ function nodeDataAttributes(node: GraphmlNode): string {
   return ` data-node-id="${escapeXml(node.id)}"${parent}`;
 }
 
+const INK_DARK_MAX = 110;
+const INK_LIGHT_MIN = 205;
+
 function gradientId(index: number): string {
   return `graphml-fill-${index}`;
 }
@@ -155,12 +179,49 @@ function containerIds(nodes: GraphmlNode[]): Set<string> {
     if (node.parentId) {
       ids.add(node.parentId);
     }
-    if ((node.lanes?.length ?? 0) > 0) {
+    if ((node.lanes?.length ?? 0) > 0 || node.visual?.back) {
       ids.add(node.id);
     }
   }
 
   return ids;
+}
+
+/** Чернила, которые сливаются с холстом, меняет на цвет темы. */
+function canvasInk(dark: boolean, themeInk: string): Ink {
+  return (value) => {
+    if (!value.startsWith("#")) {
+      return value;
+    }
+    const readsOnDark = textColorForFill(value, themeInk) === LIGHT_TEXT;
+    const channels = [1, 3, 5].map((at) => Number.parseInt(value.slice(at, at + 2), 16));
+    const low = Math.min(...channels);
+    const high = Math.max(...channels);
+    return dark ? (high < INK_DARK_MAX && !readsOnDark ? themeInk : value) : low > INK_LIGHT_MIN ? themeInk : value;
+  };
+}
+
+/** Узлы, которые лежат прямо на холсте: у них и у их групп нет заливки. */
+function unfilledIds(nodes: GraphmlNode[]): Set<string> {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const filled = (node: GraphmlNode): boolean =>
+    (!node.visual?.noFill && node.shape !== "none" && Boolean(node.fill)) ||
+    Boolean(node.visual?.vector?.items.some((item) => item.type === "path" && item.fill !== "none"));
+  const ids = new Set<string>();
+  for (const node of nodes) {
+    let current: GraphmlNode | undefined = node;
+    while (current && !filled(current)) {
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+    if (!current) {
+      ids.add(node.id);
+    }
+  }
+  return ids;
+}
+
+function hasOuterLabel(node: GraphmlNode): boolean {
+  return !node.lanes?.length && !node.visual?.textLayout && !node.visual?.noLabel;
 }
 
 function renderLaneLabel(
@@ -180,8 +241,24 @@ function renderGraphmlSvg(
   dark: boolean,
 ): string {
   const colors = themeColors(dark);
-  const containers = containerIds(graph.nodes);
+  const ink = canvasInk(dark, colors.textFill);
+  const onCanvas = unfilledIds(graph.nodes);
   const renderedNodes: RenderedNode[] = [];
+  /** Подпись без фона может лежать поверх чужой залитой фигуры. */
+  const coversFill = (node: GraphmlNode): boolean => {
+    const own = renderedNodes.find((rendered) => rendered.node === node);
+    const x = own ? own.x + own.width / 2 : 0;
+    const y = own ? own.y + own.height / 2 : 0;
+    return renderedNodes.some(
+      (rendered) =>
+        rendered.node !== node && rendered.node.fill && !rendered.node.visual?.noFill &&
+        rendered.node.shape !== "none" &&
+        x > rendered.x && x < rendered.x + rendered.width &&
+        y > rendered.y && y < rendered.y + rendered.height,
+    );
+  };
+  const nodeInk = (node: GraphmlNode): Ink => (onCanvas.has(node.id) && !coversFill(node) ? ink : (value) => value);
+  const containers = containerIds(graph.nodes);
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -194,7 +271,7 @@ function renderGraphmlSvg(
       continue;
     }
 
-    const labelOutset = containers.has(node.id) && !node.lanes?.length ? GROUP_LABEL_OUTSET : 0;
+    const labelOutset = containers.has(node.id) && hasOuterLabel(node) ? GROUP_LABEL_OUTSET : 0;
     minX = Math.min(minX, layoutNode.x - layoutNode.width / 2);
     minY = Math.min(minY, layoutNode.y - layoutNode.height / 2 - labelOutset);
     maxX = Math.max(maxX, layoutNode.x + layoutNode.width / 2);
@@ -218,7 +295,7 @@ function renderGraphmlSvg(
   const obstacles: AxisBox[] = [];
   for (const rendered of renderedNodes) {
     if (containers.has(rendered.node.id)) {
-      if (!rendered.node.lanes?.length) {
+      if (hasOuterLabel(rendered.node)) {
         obstacles.push(
           groupLabelBox(rendered.x, rendered.y, rendered.node.label),
         );
@@ -262,20 +339,38 @@ function renderGraphmlSvg(
         : undefined,
       labelPinned: layoutEdge.labelPinned ?? false,
       rounded: layoutEdge.rounded ?? false,
+      visual: edge.visual,
     }];
   });
 
-  const placedLabels = placeEdgeLabels(edgeLayouts, obstacles);
+  const hasOwnLabelPlace = (edge: EdgeLayout): boolean => Boolean(edge.visual?.labelOffset);
+  const placedLabels = placeEdgeLabels(
+    edgeLayouts.map((edge) => (hasOwnLabelPlace(edge) ? { ...edge, label: undefined } : edge)),
+    obstacles,
+  );
   const contentBoxes: AxisBox[] = [
     ...renderedNodes.map((rendered) => ({
       left: rendered.x,
-      top: containers.has(rendered.node.id) && !rendered.node.lanes?.length
+      top: containers.has(rendered.node.id) && hasOuterLabel(rendered.node)
         ? rendered.y - GROUP_LABEL_OUTSET
         : rendered.y,
       right: rendered.x + rendered.width,
       bottom: rendered.y + rendered.height,
     })),
     ...placedLabels.flatMap((label) => (label ? [labelBox(label)] : [])),
+    ...edgeLayouts.flatMap((edge) =>
+      edge.visual
+        ? edgeTexts(edge.label, edge.visual, edge.points).map((placed) => {
+          const size = edgeTextSize(placed.text, edge.visual?.labelSize ?? EDGE_LABEL_FONT_SIZE);
+          return {
+            left: placed.x - size.width / 2,
+            top: placed.y - size.height / 2,
+            right: placed.x + size.width / 2,
+            bottom: placed.y + size.height / 2,
+          };
+        })
+        : [],
+    ),
     ...edgeLayouts.flatMap((edge) =>
       edge.points.map((point) => ({
         left: point.x,
@@ -326,6 +421,15 @@ function renderGraphmlSvg(
   const width = Math.max(contentRight - contentLeft + GRAPH_MARGIN * 2, 320);
   const height = Math.max(contentBottom - contentTop + GRAPH_MARGIN * 2, 240);
   const markerColors = new Set<string>([colors.edgeStroke]);
+  const arrowMarkers = new Map<string, string>();
+  const markerRef = (kind: GraphmlArrowKind | undefined, stroke: string): string => {
+    if (!kind || kind === "none") {
+      return "";
+    }
+    const id = arrowMarkerId(kind, stroke);
+    arrowMarkers.set(id, renderArrowMarker(kind, stroke, colors.canvas));
+    return `url(#${id})`;
+  };
   for (const edge of edgeLayouts) {
     if (edge.directed) {
       markerColors.add(edge.color ?? colors.edgeStroke);
@@ -336,8 +440,15 @@ function renderGraphmlSvg(
     .filter((rendered) => containers.has(rendered.node.id))
     .map((rendered) => {
       const label = escapeXml(rendered.node.label);
-      const fill = rendered.node.fill ?? colors.groupFill;
-      const stroke = rendered.node.stroke ?? colors.groupStroke;
+      const visual = rendered.node.visual;
+      const fill = visual?.noFill ? "none" : rendered.node.fill ?? colors.groupFill;
+      const groupInk = nodeInk(rendered.node);
+      const ownStroke = rendered.node.stroke ?? colors.groupStroke;
+      const stroke = visual?.noStroke
+        ? "none"
+        : visual?.noFill
+          ? groupInk(ownStroke)
+          : ownStroke;
       const lanes = (rendered.node.lanes ?? []).map((lane) => {
         const laneX = rendered.x + lane.x;
         const laneY = rendered.y + lane.y;
@@ -353,13 +464,43 @@ function renderGraphmlSvg(
   ${laneLabel}`;
       }).join("\n");
       const titleFill = textColorForFill(fill, colors.textFill);
+      const laidOut = renderTextLayout(
+        rendered.node.label,
+        visual?.textLayout,
+        rendered.x,
+        rendered.y,
+        groupInk,
+      );
       const title = rendered.node.lanes?.length
         ? `<text x="${formatCoord(rendered.x + rendered.width / 2)}" y="${formatCoord(rendered.y + (rendered.node.headerHeight ?? 0) / 2)}" fill="${titleFill}" font-family="${FONT_FAMILY}" font-size="${GROUP_LABEL_FONT_SIZE}" text-anchor="middle" dominant-baseline="middle">${label}</text>`
         : `<text x="${formatCoord(rendered.x + GROUP_LABEL_INSET_X)}" y="${formatCoord(rendered.y - GROUP_LABEL_BASELINE_GAP)}" fill="${titleFill}" font-family="${FONT_FAMILY}" font-size="${GROUP_LABEL_FONT_SIZE}" text-anchor="start">${label}</text>`;
+      const frame = visual
+        ? renderNodeShape(
+          rendered.node.shape,
+          rendered.x,
+          rendered.y,
+          rendered.width,
+          rendered.height,
+          fill,
+          stroke,
+          rendered.node.dashed,
+          visual,
+        )
+        : `<rect x="${formatCoord(rendered.x)}" y="${formatCoord(rendered.y)}" width="${formatCoord(rendered.width)}" height="${formatCoord(rendered.height)}" rx="${NODE_RX}" fill="${fill}" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"/>`;
+      const vector = visual?.vector
+        ? renderVector(
+          visual.vector,
+          rendered.x,
+          rendered.y,
+          rendered.width,
+          rendered.height,
+          groupInk,
+        )
+        : "";
       return `<g class="graphml-group"${nodeDataAttributes(rendered.node)}>
-  <rect x="${formatCoord(rendered.x)}" y="${formatCoord(rendered.y)}" width="${formatCoord(rendered.width)}" height="${formatCoord(rendered.height)}" rx="${NODE_RX}" fill="${fill}" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"/>
+  ${frame}${vector}
   ${lanes}
-  ${title}
+  ${visual?.noLabel ? "" : laidOut ?? title}
 </g>`;
     })
     .join("\n");
@@ -383,8 +524,15 @@ function renderGraphmlSvg(
   const nodeElements = renderedNodes
     .filter((rendered) => !containers.has(rendered.node.id))
     .map((rendered) => {
-      const fill = rendered.node.fill ?? colors.nodeFill;
-      const stroke = rendered.node.stroke ?? colors.nodeStroke;
+      const visual = rendered.node.visual;
+      const ownInk = nodeInk(rendered.node);
+      const fill = visual?.noFill ? "none" : rendered.node.fill ?? colors.nodeFill;
+      const ownStroke = rendered.node.stroke ?? colors.nodeStroke;
+      const stroke = visual?.noStroke
+        ? "none"
+        : visual?.noFill
+          ? ownInk(ownStroke)
+          : ownStroke;
       const textFill = rendered.node.fill
         ? textColorForFill(fill, colors.textFill)
         : colors.textFill;
@@ -399,11 +547,29 @@ function renderGraphmlSvg(
         paint,
         stroke,
         rendered.node.dashed,
+        visual,
+      );
+      const vector = visual?.vector
+        ? renderVector(
+          visual.vector,
+          rendered.x,
+          rendered.y,
+          rendered.width,
+          rendered.height,
+          ownInk,
+        )
+        : "";
+      const laidOut = renderTextLayout(
+        rendered.node.label,
+        visual?.textLayout,
+        rendered.x,
+        rendered.y,
+        ownInk,
       );
 
       return `<g class="graphml-node"${nodeDataAttributes(rendered.node)}>
-  ${shape}
-  ${renderNodeLabel(
+  ${shape}${vector}
+  ${visual?.noLabel ? "" : laidOut ?? renderNodeLabel(
     rendered.node.label,
     rendered.node.shape,
     rendered.x,
@@ -418,23 +584,49 @@ function renderGraphmlSvg(
 
   const edgeElements = edgeLayouts
     .map((edge, index) => {
+      const visual = edge.visual;
       const path = edge.rounded
         ? roundedPath(edge.points, LINK_CORNER)
-        : buildEdgePath(edge.points);
-      const stroke = edge.color ?? colors.edgeStroke;
-      const marker = edge.directed
-        ? ` marker-end="url(#${markerId(stroke)})"`
+        : buildCurvePath(edge.points, visual?.curve) ?? buildEdgePath(edge.points);
+      const stroke = visual && edge.color ? ink(edge.color) : edge.color ?? colors.edgeStroke;
+      const ownArrows = Boolean(visual?.sourceArrow ?? visual?.targetArrow);
+      const startMarker = markerRef(visual?.sourceArrow, stroke);
+      const endMarker = ownArrows
+        ? markerRef(visual?.targetArrow, stroke)
+        : edge.directed
+          ? `url(#${markerId(stroke)})`
+          : "";
+      const marker = `${startMarker ? ` marker-start="${startMarker}"` : ""}${
+        endMarker ? ` marker-end="${endMarker}"` : ""
+      }`;
+      const pattern = visual?.dash ?? (edge.dashed ? DASHED_STROKE_PATTERN : undefined);
+      const dash = pattern ? ` stroke-dasharray="${pattern}"` : "";
+      const ownTexts = visual
+        ? edgeTexts(edge.label, visual, edge.points)
+          .map((placed) =>
+            `<g data-edge-text="${placed.role}">${renderEdgeText(
+              placed,
+              visual.labelSize ?? EDGE_LABEL_FONT_SIZE,
+              visual.labelFill && visual.labelFill !== "none"
+                ? visual.labelColor ?? textColorForFill(visual.labelFill, colors.textFill)
+                : ink(visual.labelColor ?? colors.textFill),
+              visual.labelFill,
+              placed.role === "label" ? visual.labelStyles : undefined,
+            )}</g>`)
+          .join("")
         : "";
-      const dash = edge.dashed ? ` stroke-dasharray="${DASHED_STROKE_PATTERN}"` : "";
       const label = placedLabels[index];
+      const labelSize = visual?.labelSize ?? EDGE_LABEL_FONT_SIZE;
+      const labelWidth = (label?.width ?? 0) * labelSize / EDGE_LABEL_FONT_SIZE;
+      const labelHeight = (label?.height ?? 0) * labelSize / EDGE_LABEL_FONT_SIZE;
       const labelMarkup = label
-        ? `<rect class="graphml-edge-label" x="${formatCoord(label.cx - label.width / 2)}" y="${formatCoord(label.cy - label.height / 2)}" width="${formatCoord(label.width)}" height="${formatCoord(label.height)}" rx="${NODE_RX}" fill="${colors.canvas}"/>
-  <text x="${formatCoord(label.cx)}" y="${formatCoord(label.cy)}" fill="${edge.rounded ? stroke : colors.textFill}" font-family="${FONT_FAMILY}" font-size="${EDGE_LABEL_FONT_SIZE}" text-anchor="middle" dominant-baseline="middle">${escapeXml(label.text)}</text>`
+        ? `<rect class="graphml-edge-label" x="${formatCoord(label.cx - labelWidth / 2)}" y="${formatCoord(label.cy - labelHeight / 2)}" width="${formatCoord(labelWidth)}" height="${formatCoord(labelHeight)}" rx="${NODE_RX}" fill="${colors.canvas}"/>
+  <text x="${formatCoord(label.cx)}" y="${formatCoord(label.cy)}" fill="${edge.rounded ? stroke : colors.textFill}" font-family="${FONT_FAMILY}" font-size="${formatCoord(labelSize)}" text-anchor="middle" dominant-baseline="middle">${escapeXml(label.text)}</text>`
         : "";
 
       return `<g class="graphml-edge" data-edge-index="${edge.index}" data-edge-source="${escapeXml(edge.source)}" data-edge-target="${escapeXml(edge.target)}">
-  <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${EDGE_STROKE_WIDTH}"${dash}${marker}/>
-  ${labelMarkup}
+  <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${formatCoord(visual?.width ?? EDGE_STROKE_WIDTH)}"${dash}${marker}/>
+  ${labelMarkup}${ownTexts}
 </g>`;
     })
     .join("\n");
@@ -451,6 +643,7 @@ function renderGraphmlSvg(
   <defs>
     ${gradientElements}
     ${markerElements}
+    ${[...arrowMarkers.values()].join("\n    ")}
   </defs>
   ${groupElements}
   ${edgeElements}

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { selectToolbarSample, waitForPreviewReady } from "./helpers/preview";
 
 test("converts plantuml graph to mermaid and supports undo", async ({ page }) => {
   await page.goto("/#/app");
@@ -50,4 +51,23 @@ test("converts plantuml components to graphml with groups and renders preview SV
   await expect(page.locator(".preview-content svg")).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test("converts a mermaid gantt chart to graphml with its bars and labels", async ({ page }) => {
+  await page.goto("/#/app");
+
+  const editor = page.locator(".code-editor__textarea");
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  await selectToolbarSample(page, "mermaid", "gantt");
+  await waitForPreviewReady(page);
+  const preview = page.locator(".preview-content svg");
+
+  await page.getByTestId("editor-convert").click();
+  await page.locator(".convert-form select").first().selectOption("graphml");
+  await page.getByTestId("convert-accept-losses").check();
+  await page.getByTestId("convert-apply").click();
+
+  await expect(editor).toHaveValue(/<graphml/i, { timeout: 15_000 });
+  await expect(preview.locator(".graphml-node").first()).toBeAttached({ timeout: 15_000 });
+  expect(await preview.locator(".graphml-node, .graphml-group").count()).toBeGreaterThan(8);
 });
