@@ -34,6 +34,7 @@ import { APP_LINKS } from "@/constants";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import type { LocaleKey } from "@/locales/types";
 import { LANGUAGE_PRIMERS, primerExample } from "@/languages/primer";
+import { downloadEngineFiles, engineFileGroupsFor } from "@/services/engine-download";
 import { writeLandingSample } from "@/services/landing-sample";
 
 const { locale, t } = useLocale();
@@ -56,6 +57,8 @@ function openSample(format: DiagramFormat, source: string, label: string, eventN
   reportClick(eventName);
   reportOpen(format);
   writeLandingSample({ format, source, label });
+  // Движок качается, пока открывается редактор.
+  void downloadEngineFiles(engineFileGroupsFor(format, source)).catch(() => undefined);
   navigateTo("app");
 }
 

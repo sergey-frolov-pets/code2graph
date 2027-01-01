@@ -28,7 +28,11 @@ let d2ModulePromise: Promise<typeof import("@d2lang/d2")> | null = null;
 
 function loadD2Module(): Promise<typeof import("@d2lang/d2")> {
   if (!d2ModulePromise) {
-    d2ModulePromise = import("@d2lang/d2");
+    d2ModulePromise = import("@d2lang/d2").catch((error: unknown) => {
+      // Обрыв связи не навсегда: следующий вызов попробует снова.
+      d2ModulePromise = null;
+      throw error;
+    });
   }
   return d2ModulePromise;
 }

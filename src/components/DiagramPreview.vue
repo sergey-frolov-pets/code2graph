@@ -19,6 +19,7 @@ import { panSheetBox } from "@/services/preview/pan-zoom-math";
 import { EFFECT_IDENTITY, effectStyle, effectVisualAt } from "@/services/presentation/effects";
 import { readFrameFile, readFrameHref } from "@/services/presentation/frame";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
+import type { EngineDownloadProgress } from "@/services/engine-download";
 import { sanitizeSvgForPreview } from "@/utils/export";
 import { onlineRenderSiteFor } from "@/utils/online-render-site";
 
@@ -36,6 +37,8 @@ const props = defineProps<{
   diagramTitle?: string;
   error: string;
   isRendering: boolean;
+  /** Ход загрузки движка: пока он качается, видна полоса с процентами. */
+  engineDownload?: EngineDownloadProgress | null;
   canExport: boolean;
   previewBackground: string;
   diagramDarkMode: boolean;
@@ -88,6 +91,16 @@ const onlineRenderLabel = computed(() => {
   const site = onlineRenderSiteFor(props.diagramFormat, props.source ?? "");
   return site ? t("toolbar.renderOnline", { site }) : "";
 });
+const loadingMessage = computed(() =>
+  props.engineDownload
+    ? t("preview.engineDownload", {
+        percent: Math.floor(props.engineDownload.ratio * 100),
+      })
+    : t("preview.rendering"),
+);
+const loadingDetail = computed(() =>
+  props.engineDownload?.retrying ? t("preview.engineRetry") : undefined,
+);
 const transparentPreview = computed(() => isTransparentPreviewBg(props.previewBackground));
 const isFullscreen = ref(false);
 const appearanceOpen = ref(false);
@@ -475,7 +488,11 @@ watch(
         class="preview-frame preview-frame--loading"
         :class="{ 'is-transparent-bg': transparentPreview }"
       >
-        <LoadingState :message="t('preview.rendering')" />
+        <LoadingState
+          :message="loadingMessage"
+          :detail="loadingDetail"
+          :progress="engineDownload?.ratio"
+        />
       </div>
       <div
         v-else-if="previewMarkup"
@@ -562,7 +579,20 @@ watch(
         >
           <LoadingState
             compact
-            :message="t('preview.rendering')"
+            :message="loadingMessage"
+            :detail="loadingDetail"
+            :progress="engineDownload?.ratio"
+          />
+        </div>
+        <div
+          v-else-if="engineDownload"
+          class="preview-engine-download"
+        >
+          <LoadingState
+            compact
+            :message="loadingMessage"
+            :detail="loadingDetail"
+            :progress="engineDownload.ratio"
           />
         </div>
       </div>
@@ -624,6 +654,16 @@ watch(
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+/* Картинка уже видна, движок догружается: полоса не закрывает диаграмму. */
+.preview-engine-download {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  pointer-events: none;
 }
 
 .preview-content {

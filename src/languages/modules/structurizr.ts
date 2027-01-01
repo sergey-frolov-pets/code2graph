@@ -33,7 +33,6 @@ export const structurizrLanguageModule: DiagramLanguageModule = {
   openFileKey: "editor.openStructurizr",
   saveFileKey: "editor.saveStructurizr",
   placeholderKey: "editor.placeholderStructurizr",
-  engineNotReadyKey: "app.structurizrEngineNotReady",
   detectPriority: 25,
   isFallbackFormat: false,
   supportsSyntaxHighlight: true,

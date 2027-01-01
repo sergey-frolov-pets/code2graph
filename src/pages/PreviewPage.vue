@@ -45,7 +45,7 @@ const diagramFontStyle = ref(DEFAULT_DIAGRAM_FONT_STYLE);
 const applyingRemote = ref(false);
 const booted = ref(false);
 
-const { svg, error, isRendering, renderDiagram, renderOnlineOnce, bootEngine } = useDiagramRender({
+const { svg, error, isRendering, engineDownload, renderDiagram, renderOnlineOnce, bootEngine } = useDiagramRender({
   source,
   diagramFormat,
   layout,
@@ -135,6 +135,7 @@ const blockedMessage = computed(() =>
       :svg="svg"
       :error="error"
       :is-rendering="isRendering && !editorGone"
+      :engine-download="engineDownload"
       :can-export="canExport"
       :copy-png="copyPng"
       :blocked-message="blockedMessage"

@@ -1,3 +1,4 @@
+import { downloadEngineFiles } from "@/services/engine-download";
 import type { PlantUmlApi } from "@/types/plantuml";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 
@@ -14,46 +15,17 @@ function getVendorUrl(fileName: string): string {
   return new URL(`./vendor/${fileName}${version}`, document.baseURI).href;
 }
 
-const prefetches = new Map<string, Promise<void>>();
-
-function prefetchVendor(fileName: string): Promise<void> {
-  const url = getVendorUrl(fileName);
-  let prefetch = prefetches.get(url);
-  if (!prefetch) {
-    prefetch = fetch(url, { priority: "low" } as RequestInit)
-      .then((response) => response.arrayBuffer())
-      .then(
-        () => undefined,
-        () => undefined,
-      );
-    prefetches.set(url, prefetch);
-  }
-  return prefetch;
-}
-
-/** Файл, который уже качается в фоне, второй раз не запрашиваем. */
 async function addVendorScript(fileName: string): Promise<void> {
-  const url = getVendorUrl(fileName);
-  await prefetches.get(url);
+  // Файл, который уже качается, второй раз не запрашиваем. Если заранее
+  // не вышло, последнюю попытку сделает сам <script>.
+  await downloadEngineFiles(["plantuml"]).catch(() => undefined);
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = url;
+    script.src = getVendorUrl(fileName);
     script.onload = () => resolve();
     script.onerror = () => reject(new Error(`${fileName} did not load`));
     document.head.appendChild(script);
   });
-}
-
-/** Скачивает движок в кэш, не запуская его: разбор занял бы процессор. */
-export async function prefetchPlantUmlFiles(): Promise<void> {
-  if (
-    import.meta.env.DEV ||
-    enginePromise ||
-    getEmbeddedPayload(PLANTUML_SOURCE_ID)
-  ) {
-    return;
-  }
-  await Promise.all([prefetchVendor("viz-global.js"), prefetchVendor("plantuml.js")]);
 }
 
 function getEmbeddedPayload(elementId: string): string | null {
@@ -110,6 +82,7 @@ function loadVizGlobalFromFile(): Promise<void> {
 
   if (!vizGlobalPromise) {
     vizGlobalPromise = addVendorScript("viz-global.js").catch(() => {
+      vizGlobalPromise = null;
       throw new LocalizedAppError("engine.vizLoadFailed");
     });
   }
@@ -185,7 +158,11 @@ export async function loadEngine(): Promise<PlantUmlApi> {
 
       const [engine] = await Promise.all([loadPlantUmlFromFile(), vizReady]);
       return engine;
-    })();
+    })().catch((error: unknown) => {
+      // Обрыв связи не навсегда: следующий вызов попробует снова.
+      enginePromise = null;
+      throw error;
+    });
   }
 
   return enginePromise;

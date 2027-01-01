@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { bootPreloadScript, takeViteManifest } from "./lib/boot-preload.mjs";
+import { engineFilesScript } from "./lib/engine-files.mjs";
 import {
   appRoot,
   buildHostedHtmlDocument,
@@ -36,19 +37,24 @@ function buildHostedPackage() {
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <meta name="theme-color" content="#42b883" />`;
 
+  // Размеры движков попадают в страницу, поэтому файлы нужны до её сборки.
+  writePreparedVendorFiles(distDir);
+  const manifest = takeViteManifest(distDir);
   const html = buildHostedHtmlDocument({
     stylesheets: assets.stylesheets,
     modulePreloads: assets.modulePreloads,
     modules: assets.modules,
     headExtra,
     includePwaBootstrap: true,
-    preloadScript: bootPreloadScript(takeViteManifest(distDir)),
+    preloadScript: [
+      bootPreloadScript(manifest),
+      engineFilesScript(manifest, { distDir, appRoot }),
+    ].join("\n"),
   });
 
   writeFileSync(path.join(distDir, "index.html"), html, "utf8");
 
   copyPwaDistAssets(distDir);
-  writePreparedVendorFiles(distDir);
   copyPlantumlLib(distDir);
 
   const spaFallback = path.join(appRoot, "public", "404.html");

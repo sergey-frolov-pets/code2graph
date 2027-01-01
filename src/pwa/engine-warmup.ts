@@ -1,10 +1,19 @@
 import { loadMermaid } from "@/services/mermaid/mermaid-loader";
-import { prefetchPlantUmlFiles } from "@/services/plantuml/vendor-loader";
+import { downloadEngineFilesInBackground } from "@/services/engine-download";
 import { waitForServiceWorkerControl } from "@/pwa/serviceWorkerRegistration";
 
 const START_DELAY_MS = 800;
 /** Воркер сохраняет движки на устройстве, но ждать его долго не стоит. */
 const WORKER_WAIT_MS = 3000;
+
+/** Mermaid с самыми частыми типами диаграмм. */
+const MERMAID_GROUPS = [
+  "mermaid",
+  "mermaid-ext",
+  "mermaid:flowDiagram",
+  "mermaid:elk",
+  "mermaid:sequenceDiagram",
+];
 
 interface NetworkInformation {
   saveData?: boolean;
@@ -35,13 +44,13 @@ export function scheduleEngineWarmup(): void {
 
 async function warmUp(): Promise<void> {
   await waitForServiceWorkerControl(WORKER_WAIT_MS).catch(() => false);
-  // По очереди и от частого к редкому, чтобы не мешать друг другу.
+  // По очереди: сначала лёгкий Mermaid, он готов через секунды, потом PlantUML.
   const steps: (() => Promise<unknown>)[] = [
     () => import("@/formats"),
-    prefetchPlantUmlFiles,
+    () => downloadEngineFilesInBackground(MERMAID_GROUPS),
     loadMermaid,
-    () => import("@/services/mermaid/ext"),
-    () => import("@/services/wiremark/wiremark-engine"),
+    () => downloadEngineFilesInBackground(["plantuml"]),
+    () => downloadEngineFilesInBackground(["wiremark"]),
   ];
   for (const step of steps) {
     // Не вышло заранее, значит движок загрузится при первой диаграмме.
