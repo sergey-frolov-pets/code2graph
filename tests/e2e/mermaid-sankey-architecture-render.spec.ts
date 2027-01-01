@@ -13,10 +13,14 @@ async function expectSampleRenders(page: import("@playwright/test").Page, sample
   await waitForPreviewReady(page);
 
   const svg = page.locator('.preview-content svg[aria-roledescription]').first();
-  const box = await svg.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.width).toBeGreaterThan(80);
-  expect(box!.height).toBeGreaterThan(40);
+  // Картинка меняется дважды: стартовая диаграмма, первый пример Mermaid,
+  // выбранный пример. Размер проверяем, когда она устоялась.
+  await expect(async () => {
+    const box = await svg.boundingBox({ timeout: 1_000 });
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(80);
+    expect(box!.height).toBeGreaterThan(40);
+  }).toPass({ timeout: 30_000 });
 
   const svgHtml = await svg.innerHTML();
   expect(svgHtml).not.toMatch(/syntax error/i);

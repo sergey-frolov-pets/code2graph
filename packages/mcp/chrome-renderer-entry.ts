@@ -2,7 +2,8 @@
 // Ставит window.__render(type, source, dark) поверх PWA-движков. Движки
 // подключаются через import(): страница грузит только тот, который ей нужен.
 import { LAYOUT_ENGINES } from "@/constants";
-import { enMessages, formatMessage } from "@/locales/messages";
+import { enMessages } from "@/locales/en";
+import { formatMessage } from "@/locales/messages";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 import { stripOffDeviceSvgResources } from "@/utils/offline-render-network";
 import { resolvePlantUmlIncludes } from "@/utils/plantuml-include";

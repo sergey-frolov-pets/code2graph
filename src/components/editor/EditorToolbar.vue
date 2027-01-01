@@ -7,20 +7,14 @@ import TooltipWrap from "@/components/TooltipWrap.vue";
 import PanelFullscreenButton from "@/components/PanelFullscreenButton.vue";
 import { useFeatureGate } from "@/composables/useFeatureGate";
 import { useLocale } from "@/composables/useLocale";
-import {
-  findAnySampleSelectionAnyLocale,
-  listSampleIds,
-  parseSampleSelection,
-  samplePublicSlug,
-  type SampleSelection,
-} from "@/constants/sample-diagrams";
+import type { SampleSelection } from "@/constants/sample-diagrams";
+import { sampleLibrary } from "@/languages/sample-library";
 import { samplePageUrl } from "@/router";
 import {
   isDiagramFormat,
   type DiagramFormat,
   type DiagramFormatDefinition,
 } from "@/constants/diagram-formats";
-import { isMermaidExtSampleId } from "@/constants/mermaid-sample-diagrams";
 import { DIAGRAM_LANGUAGE_MODULES, getLanguageModule } from "@/languages/registry";
 import { isLocaleKey } from "@/locales/types";
 import { SNIPPETS_KEYBOARD_SHORTCUT } from "@/constants/snippets-settings";
@@ -84,7 +78,7 @@ const languageModule = computed(() =>
 );
 
 const sampleOptions = computed(() =>
-  listSampleIds(props.formatDefinition.id).flatMap((id) => {
+  (sampleLibrary.value?.listSampleIds(props.formatDefinition.id) ?? []).flatMap((id) => {
     const key = `samples.${props.formatDefinition.id}.${id}`;
     if (!isLocaleKey(key)) {
       return [];
@@ -94,7 +88,9 @@ const sampleOptions = computed(() =>
       {
         value: `${props.formatDefinition.id}:${id}`,
         label: t(key),
-        ext: props.formatDefinition.id === "mermaid" && isMermaidExtSampleId(id),
+        ext:
+          props.formatDefinition.id === "mermaid" &&
+          Boolean(sampleLibrary.value?.isMermaidExtSampleId(id)),
       },
     ];
   }),
@@ -127,7 +123,9 @@ function onFormatChange(event: Event): void {
 }
 
 const activeSample = computed(() =>
-  props.source ? findAnySampleSelectionAnyLocale(props.source) : null,
+  props.source
+    ? (sampleLibrary.value?.findAnySampleSelectionAnyLocale(props.source) ?? null)
+    : null,
 );
 
 const sampleLinkCopied = ref(false);
@@ -135,10 +133,11 @@ let sampleLinkCopiedTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function shareSampleLink(): Promise<void> {
   const selection = activeSample.value;
-  if (!selection) {
+  const library = sampleLibrary.value;
+  if (!selection || !library) {
     return;
   }
-  const url = samplePageUrl(window.location.origin, samplePublicSlug(selection));
+  const url = samplePageUrl(window.location.origin, library.samplePublicSlug(selection));
   try {
     await navigator.clipboard.writeText(url);
     sampleLinkCopied.value = true;
@@ -155,7 +154,7 @@ async function shareSampleLink(): Promise<void> {
 
 function onSampleChange(event: Event): void {
   const value = (event.target as HTMLSelectElement).value;
-  const selection = parseSampleSelection(value);
+  const selection = sampleLibrary.value?.parseSampleSelection(value);
   if (!selection) {
     return;
   }
@@ -382,7 +381,7 @@ function onSampleChange(event: Event): void {
         <ActionIcon name="snippets" />
       </IconButton>
       <TooltipWrap
-        v-if="formatDefinition.supportsSamples && sampleOptions.length > 0"
+        v-if="formatDefinition.supportsSamples"
         :label="t('editor.samplesTooltip')"
       >
         <label class="sample-select-wrap">

@@ -61,6 +61,10 @@ test("converts a mermaid gantt chart to graphml with its bars and labels", async
   await selectToolbarSample(page, "mermaid", "gantt");
   await waitForPreviewReady(page);
   const preview = page.locator(".preview-content svg");
+  // Вид берётся с готовой картинки, а до движка на экране стартовая диаграмма.
+  await expect(
+    page.locator('.preview-content svg[aria-roledescription="gantt"]'),
+  ).toBeVisible({ timeout: 30_000 });
 
   await page.getByTestId("editor-convert").click();
   await page.locator(".convert-form select").first().selectOption("graphml");

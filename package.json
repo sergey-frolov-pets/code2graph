@@ -44,6 +44,7 @@
     "build:single": "vue-tsc --noEmit && CODE2GRAPH_SINGLE_FILE=1 vite build && node scripts/build-single-only.mjs",
     "build:release": "npm run build:single && node scripts/package-release.mjs",
     "preview": "vite preview",
+    "prerender:diagrams": "node scripts/prerender-diagrams.mjs",
     "typecheck": "vue-tsc --noEmit",
     "typecheck:all": "npm run typecheck && npm --prefix server run typecheck && npm --prefix packages/mcp run typecheck",
     "test": "vitest run",

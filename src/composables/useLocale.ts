@@ -43,16 +43,19 @@ function persistLocale(value: AppLocale): void {
   writeStorageItem(STORAGE_KEY_LOCALE, value);
 }
 
-function applyDocumentLocale(value: AppLocale): void {
+/** Вызывается и при старте, до загрузки словаря: тогда описание не трогаем. */
+export function applyDocumentLocale(value: AppLocale): void {
   document.documentElement.lang = value;
   document.documentElement.dir = localeDirection(value);
+  document.title = "Code2Graph";
+  if (!messagesByLocale[value]) {
+    return;
+  }
 
   const description = translateForLocale(value, "app.subtitle");
   document
     .querySelector('meta[name="description"]')
     ?.setAttribute("content", description);
-
-  document.title = "Code2Graph";
 }
 
 watch(
@@ -72,8 +75,11 @@ export function useLocale() {
   // Сначала грузим словарь, потом переключаем: иначе первый кадр
   // после смены языка покажет ключи вместо текста.
   async function setLocale(value: AppLocale): Promise<void> {
-    if (!messagesByLocale[value]) {
-      await ensureLocale(value).catch(() => undefined);
+    try {
+      await ensureLocale(value);
+    } catch {
+      // Без словаря вместо текста были бы ключи: остаёмся на прежнем языке.
+      return;
     }
     locale.value = value;
   }

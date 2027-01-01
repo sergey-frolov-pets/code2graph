@@ -21,7 +21,7 @@ import { SAMPLE_CATALOGS } from "@/languages/sample-registry";
 
 export { PLANTUML_SAMPLE_IDS, type PlantUmlSampleId };
 export type { MermaidSampleId };
-export { MERMAID_SAMPLE_IDS } from "@/constants/mermaid-sample-diagrams";
+export { isMermaidExtSampleId, MERMAID_SAMPLE_IDS } from "@/constants/mermaid-sample-diagrams";
 export type { WiremarkSampleId };
 export { WIREMARK_SAMPLE_IDS } from "@/constants/wiremark-sample-diagrams";
 export type { D2SampleId };

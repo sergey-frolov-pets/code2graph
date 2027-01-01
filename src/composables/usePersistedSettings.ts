@@ -13,12 +13,10 @@ import {
   type RenderMode,
 } from "@/constants/render-settings";
 import {
-  findAnySampleSelectionAnyLocale,
-  getDefaultSource,
-  getSampleSource,
-  isDefaultSource,
-  translateSourceForLocale,
-} from "@/constants/sample-diagrams";
+  getPlantUmlDefaultSource,
+  isPlantUmlDefaultSource,
+} from "@/constants/samples/plantuml-default-source";
+import { loadSampleLibrary } from "@/languages/sample-library";
 import {
   DEFAULT_EDITOR_AUTOCOMPLETE,
   DEFAULT_EDITOR_FONT_FAMILY_ID,
@@ -138,7 +136,7 @@ export function usePersistedSettings() {
   const { locale } = useLocale();
   const { uiDarkMode } = useUiTheme();
 
-  const source = ref(getDefaultSource(locale.value));
+  const source = ref(getPlantUmlDefaultSource(locale.value));
   const layout = ref<LayoutEngine>(LAYOUT_ENGINES.smetana);
   const renderMode = ref<RenderMode>(readInitialRenderMode());
   const diagramDarkMode = ref(readInitialDiagramDarkMode());
@@ -192,15 +190,25 @@ export function usePersistedSettings() {
     writeStorageItem(STORAGE_KEY_DIAGRAM_FONT_STYLE, diagramFontStyle.value);
   }
 
-  function applyLocaleToStoredSource(): void {
-    if (isDefaultSource(source.value)) {
-      source.value = getDefaultSource(locale.value);
+  /** Пример на другом языке заменяем переводом, свой текст не трогаем. */
+  async function localizeSampleSource(): Promise<void> {
+    const current = source.value;
+    if (!current.trim()) {
+      return;
+    }
+    if (isPlantUmlDefaultSource(current)) {
+      source.value = getPlantUmlDefaultSource(locale.value);
       return;
     }
 
-    const sampleSelection = findAnySampleSelectionAnyLocale(source.value);
-    if (sampleSelection) {
-      source.value = getSampleSource(sampleSelection, locale.value);
+    const library = await loadSampleLibrary().catch(() => null);
+    // Пока примеры грузились, человек мог начать печатать.
+    if (!library || source.value !== current) {
+      return;
+    }
+    const selection = library.findAnySampleSelectionAnyLocale(current);
+    if (selection) {
+      source.value = library.getSampleSource(selection, locale.value);
     }
   }
 
@@ -222,7 +230,7 @@ export function usePersistedSettings() {
     }
 
     renderMode.value = DEFAULT_RENDER_MODE;
-    applyLocaleToStoredSource();
+    void localizeSampleSource();
   }
 
   function applyPreviewBackgroundToDocument(): void {
@@ -278,23 +286,9 @@ export function usePersistedSettings() {
     }
   });
 
-  watch(
-    locale,
-    (nextLocale, previousLocale) => {
-      if (!previousLocale) {
-        return;
-      }
-
-      const translated = translateSourceForLocale(
-        source.value,
-        previousLocale,
-        nextLocale,
-      );
-      if (translated) {
-        source.value = translated;
-      }
-    },
-  );
+  watch(locale, () => {
+    void localizeSampleSource();
+  });
 
   return {
     source,
@@ -315,6 +309,5 @@ export function usePersistedSettings() {
     editorFontFamily,
     persistSettings,
     restoreSettings,
-    applyLocaleToStoredSource,
   };
 }

@@ -1,7 +1,8 @@
 import { createApp } from "vue";
 import { reportAppVisit } from "@/analytics";
 import { useAnalytics } from "@/composables/useAnalytics";
-import { readInitialLocale } from "@/composables/useLocale";
+import { applyDocumentLocale, readInitialLocale } from "@/composables/useLocale";
+import { DEFAULT_LOCALE } from "@/constants/i18n";
 import { ensureLocale } from "@/locales/messages";
 import { loadDeploymentConfig } from "@/config/library-api";
 import Root from "./Root.vue";
@@ -13,21 +14,21 @@ import "./styles/utilities.css";
 
 async function boot(): Promise<void> {
   document.documentElement.dataset.c2gStage = "boot-enter";
-  // Конфиг деплоя не должен держать старт: даже если сеть зависла,
-  // монтируемся через 2 с в локальном режиме.
-  await Promise.race([
-    loadDeploymentConfig(),
-    new Promise((resolve) => setTimeout(resolve, 2000)),
-  ]);
-  document.documentElement.dataset.c2gStage = "config-done";
   initInstallPromptCapture();
   void registerAppServiceWorker();
-  // Словарь активного языка нужен до первого рендера, иначе интерфейс
-  // мигнёт английским. Долгая сеть не должна держать старт: 3 с — потолок.
-  await Promise.race([
-    ensureLocale(readInitialLocale()),
-    new Promise((resolve) => setTimeout(resolve, 3000)),
+  const locale = readInitialLocale();
+  await Promise.all([
+    // Конфиг деплоя не должен держать старт: даже если сеть зависла,
+    // монтируемся через 2 с в локальном режиме.
+    Promise.race([
+      loadDeploymentConfig(),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]),
+    // Без словаря вместо текста были бы ключи, поэтому его ждём. Если язык
+    // не загрузился, пробуем английский.
+    ensureLocale(locale).catch(() => ensureLocale(DEFAULT_LOCALE)),
   ]);
+  applyDocumentLocale(locale);
   document.documentElement.dataset.c2gStage = "locale-done";
   const app = createApp(Root);
   // Ошибки рендера не глотаем: отдаём их диагностике в index.html,
@@ -43,7 +44,7 @@ async function boot(): Promise<void> {
   document.documentElement.dataset.c2gMounted = "1";
   // Один визит на открытие приложения; язык интерфейса прикладывается к нему
   // (раз в сутки) — см. reportAppVisit в @/analytics/usage.
-  reportAppVisit(readInitialLocale());
+  reportAppVisit(locale);
 }
 
 void boot();

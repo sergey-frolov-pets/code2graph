@@ -12,4 +12,5 @@ export function buildHostedHtmlDocument(options: {
   appJsHref: string;
   headExtra?: string;
   includePwaBootstrap?: boolean;
+  preloadScript?: string;
 }): string;

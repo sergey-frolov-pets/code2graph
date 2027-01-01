@@ -59,6 +59,8 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     sourcemap: false,
+    // По манифесту scripts/lib/boot-preload.mjs узнаёт файлы первого экрана.
+    manifest: !singleFile,
     target: "es2018",
     cssCodeSplit: !singleFile,
     modulePreload: { polyfill: false },
@@ -82,6 +84,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    setupFiles: ["src/test-setup.ts"],
     include: ["src/**/*.test.ts", "packages/shared/src/**/*.test.ts"],
     // На слабой машине монтирование галереи визарда занимает ~3.5 с —
     // дефолтные 5 с дают ложные падения. Остальные тесты укладываются в 2 с.

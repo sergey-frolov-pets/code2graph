@@ -1,0 +1,25 @@
+{
+  "engines": {
+    "@plantuml/core": "1.2026.9"
+  },
+  "inputs": {
+    "en-light": "fb4acf866db553c3bc8489b2dda952f8bf792c5868a060ee16ca1af58519da5a",
+    "en-dark": "7479c5ce94b464a8c13397223c77618652809728d06268a1abf713931299cd54",
+    "ru-light": "33a408ae7d626c1303bfc927b98982b8ec3eb8c5a836e18c165987e99f3971af",
+    "ru-dark": "ca51f844923e794269e3d4164c6afdcce614807bcb6872cd8f89f2abfcbd1c4c",
+    "es-light": "c2a034ebff1da0d0e9c3f6ed02afed752dfa5bc4bfde09885f6571ba287e300d",
+    "es-dark": "340a96b8f0400a8cecce212d453cf61fe7059c2239cd1a159611bd0fdf606ab9",
+    "zh-light": "69880ee5c71cfda7ea8e7ca7b14e6013c3ead6c39d7def97294f74f134a17060",
+    "zh-dark": "a5553f67fb6d06bcec62600d2f2a89eb5e21c8f31f5527a2e59f3d87cfe43c95",
+    "ja-light": "ef5916a10f0467c12a41f46df8538786642ade67583b31cdcc93c3e0a6d43e12",
+    "ja-dark": "a8a86fb700f88366e5f2590c0a7212d00a6893dbe5ca5f6ea81f2963b73ee476",
+    "hi-light": "6940f115dcdf8851f43649a21eeddcc9e0d82d0092e30f80c7f9aa1bd6f3a5f4",
+    "hi-dark": "6e37c528ae1b19c39a87310a623ba6f388944731bcc69b7a98d60b6b7a4e5c48",
+    "pt-light": "70535fd33d2bb5256e8fd5bcf33bd3c4bac04849047a6ee7c8adabe20e5d1e9e",
+    "pt-dark": "1dc4a21856d3c596b1924ecdedf04ccdd0787172755e48b14771690cf313e989",
+    "de-light": "96afdf052bf9d9a312e5dc5195bd3ab552265dd6ef1eb5b49d47e1d77faf3f6d",
+    "de-dark": "3aa43eae1b0d614809dc362a7182a1d0a8cc829bd3d3a5699976b617bb20314d",
+    "ar-light": "348e7b63dcd8793252cc46b2d5c8eebf5500dc72f7a5f8c40208d17d4a0ab58e",
+    "ar-dark": "9ac14de3eb334e23897138917f418d01db9f65b64f193a0c470cc1be13ac82dd"
+  }
+}
