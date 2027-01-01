@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "रूपांतरण मार्ग अवरुद्ध है।",
   "conversion.loss.layout": "स्रोत निर्देशांक के स्थान पर स्वचालित लेआउट",
   "conversion.loss.styles": "रंग, classDef और skinparam",
+  "conversion.loss.effects": "फ़ॉन्ट, छाया और ग्रेडिएंट",
   "conversion.loss.nodeShapes": "नोड आकृतियाँ (डायमंड, स्टेडियम, वृत्त)",
   "conversion.loss.subgraphs": "सबग्राफ़, पैकेज और सीमाएँ",
   "conversion.loss.classMembers": "वर्ग के फ़ील्ड और मेथड",

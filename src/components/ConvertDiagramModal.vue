@@ -16,6 +16,7 @@ import {
 } from "@/services/conversion/conversion-route";
 import type { DiagramKind } from "@/services/conversion/diagram-ir";
 import {
+  canTraceToGraphml,
   convertDiagram,
   type ConversionMode,
   type ConvertDiagramResult,
@@ -52,12 +53,24 @@ const conversionResult = ref<ConvertDiagramResult>({
   }),
 });
 
+/** Превью PlantUML и Mermaid переносится в GraphML целиком, даже если это не граф. */
+function isTraceable(format: DiagramFormat): boolean {
+  return canTraceToGraphml({
+    sourceFormat: props.sourceFormat,
+    targetFormat: format,
+    mode: mode.value,
+    previewSvg: props.previewSvg,
+  });
+}
+
+function isBlockedTarget(format: DiagramFormat): boolean {
+  return isTargetFormatBlocked(props.source, props.sourceFormat, format, isTraceable(format));
+}
+
 const blockedFormats = computed(
   () =>
     new Set(
-      DIAGRAM_FORMATS.filter((format) =>
-        isTargetFormatBlocked(props.source, props.sourceFormat, format),
-      ),
+      DIAGRAM_FORMATS.filter(isBlockedTarget),
     ),
 );
 
@@ -76,7 +89,12 @@ function formatDisplayLabel(format: DiagramFormat): string {
 }
 
 const kindOptions = computed(() =>
-  getTargetKindOptions(props.source, props.sourceFormat, targetFormat.value),
+  getTargetKindOptions(
+    props.source,
+    props.sourceFormat,
+    targetFormat.value,
+    isTraceable(targetFormat.value),
+  ),
 );
 
 function kindDisplayLabel(kind: DiagramKind): string {
@@ -106,6 +124,7 @@ const visualModeBlocked = computed(() =>
     targetFormat.value,
     mode.value,
     targetKind.value ?? undefined,
+    isTraceable(targetFormat.value),
   ),
 );
 
@@ -176,7 +195,7 @@ watch(
 );
 
 watch(targetFormat, (format) => {
-  if (isTargetFormatBlocked(props.source, props.sourceFormat, format)) {
+  if (isBlockedTarget(format)) {
     const fallback = availableTargets.value.find((entry) => !isFormatBlocked(entry));
     if (fallback) {
       targetFormat.value = fallback;

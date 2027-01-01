@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "La ruta de conversión está bloqueada.",
   "conversion.loss.layout": "Diseño automático en lugar de las coordenadas del código fuente",
   "conversion.loss.styles": "Colores, classDef y skinparam",
+  "conversion.loss.effects": "Fuentes, sombras y degradados",
   "conversion.loss.nodeShapes": "Formas de nodo (rombo, estadio, círculo)",
   "conversion.loss.subgraphs": "Subgrafos, paquetes y límites",
   "conversion.loss.classMembers": "Campos y métodos de clase",

@@ -1,3 +1,7 @@
+import {
+  SequenceEventRecorder,
+  sequenceArrowHead,
+} from "@/services/conversion/parse/sequence-events";
 import type { DiagramFormat } from "@/constants/diagram-formats";
 import { detectDiagramDirection } from "@/services/conversion/classify-diagram-kind";
 import {
@@ -253,6 +257,8 @@ export function parseSequenceMermaid(
   const idByAlias = new Map<string, string>();
   const sequenceBlocks: DiagramSequenceBlock[] = [];
   const notes: DiagramNote[] = [];
+  const recorder = new SequenceEventRecorder();
+  let numbered = false;
 
   function ensureParticipant(
     rawAlias: string,
@@ -302,6 +308,12 @@ export function parseSequenceMermaid(
       continue;
     }
 
+    if (/^autonumber\b/i.test(line)) {
+      numbered = true;
+      continue;
+    }
+
+    const isFrameLine = recorder.readFrame(line, ir.edges.length);
     const blockMatch = line.match(
       /^(alt|else|opt|loop|par)\b(?:\s+(.*))?$/i,
     );
@@ -311,6 +323,20 @@ export function parseSequenceMermaid(
         label: blockMatch[2]?.trim(),
         afterEdgeIndex: ir.edges.length - 1,
       });
+      continue;
+    }
+    if (isFrameLine) {
+      continue;
+    }
+
+    const activation = line.match(/^(activate|deactivate)\s+([\p{L}\p{N}_-]+)$/iu);
+    if (activation) {
+      const id = ensureParticipant(activation[2]!);
+      if (activation[1]!.toLowerCase() === "activate") {
+        recorder.activate(id, ir.edges.length);
+      } else {
+        recorder.deactivate(id, ir.edges.length);
+      }
       continue;
     }
 
@@ -329,11 +355,17 @@ export function parseSequenceMermaid(
         label: text,
         afterEdgeIndex: ir.edges.length - 1,
       });
+      recorder.note(
+        text,
+        noteMatch[2].split(",").flatMap((part) => idByAlias.get(unquote(part.trim())) ?? []),
+        noteMatch[1].toLowerCase().split(/\s/)[0]!,
+        ir.edges.length,
+      );
       continue;
     }
 
     const declMatch = line.match(
-      /^(participant|actor|boundary|control|entity|database|collections|queue)\s+([\p{L}\p{N}_-]+)(?:\s+as\s+(.+))?$/iu,
+      /^(?:create\s+)?(participant|actor|boundary|control|entity|database|collections|queue)\s+([\p{L}\p{N}_-]+)(?:\s+as\s+(.+))?$/iu,
     );
     if (declMatch) {
       const pType = declMatch[1];
@@ -344,13 +376,13 @@ export function parseSequenceMermaid(
     }
 
     const msgMatch = line.match(
-      /^([\p{L}\p{N}_-]+)\s*(-->>|->>|-->|->|--x|-x|--\)|-\))\s*[+-]?([\p{L}\p{N}_-]+)\s*:\s*(.+)$/u,
+      /^([\p{L}\p{N}_-]+?)\s*(<<-->>|<<->>|-->>|->>|-->|->|--x|-x|--\)|-\))\s*([+-]?)\s*([\p{L}\p{N}_-]+)\s*:\s*(.+)$/u,
     );
     if (msgMatch) {
       const fromAlias = msgMatch[1].trim();
       const arrow = msgMatch[2];
-      const toAlias = msgMatch[3].trim();
-      const message = msgMatch[4].trim();
+      const toAlias = msgMatch[4].trim();
+      const message = msgMatch[5].trim();
 
       const sourceId = ensureParticipant(fromAlias);
       const targetId = ensureParticipant(toAlias);
@@ -364,12 +396,30 @@ export function parseSequenceMermaid(
         target: targetId,
         label: message,
         kind: "message",
-        semantic: { dashed: arrow.startsWith("--") },
+        semantic: {
+          dashed: arrow.includes("--"),
+          // «->» и «-->» в Mermaid рисуются без наконечника.
+          ...(/^--?>$/.test(arrow)
+            ? { head: "none" }
+            : sequenceArrowHead(arrow) !== "arrow" ? { head: sequenceArrowHead(arrow) } : {}),
+          ...(arrow.startsWith("<<") ? { bidirectional: true } : {}),
+        },
         matchConfidence: 1,
       });
+      if (msgMatch[3] === "+") {
+        recorder.activate(targetId, ir.edges.length);
+      } else if (msgMatch[3] === "-") {
+        recorder.deactivate(sourceId, ir.edges.length);
+      }
     }
   }
 
+  if (numbered) {
+    ir.extras = { ...ir.extras, sequenceNumbered: true };
+  }
+  if (recorder.events.length > 0) {
+    ir.extras = { ...ir.extras, sequenceEvents: recorder.events };
+  }
   if (sequenceBlocks.length > 0 || notes.length > 0) {
     ir.extras = {
       ...ir.extras,

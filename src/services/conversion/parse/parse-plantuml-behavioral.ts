@@ -1,3 +1,7 @@
+import {
+  SequenceEventRecorder,
+  sequenceArrowHead,
+} from "@/services/conversion/parse/sequence-events";
 import type { DiagramFormat } from "@/constants/diagram-formats";
 import { detectDiagramDirection } from "@/services/conversion/classify-diagram-kind";
 import {
@@ -265,6 +269,36 @@ export function parseSequencePlantUml(
   const aliasToId = new Map<string, string>();
   const sequenceBlocks: DiagramSequenceBlock[] = [];
   const notes: DiagramNote[] = [];
+  const recorder = new SequenceEventRecorder();
+  const callers: Array<{ from: string; to: string }> = [];
+  let blockNote: { targets: string[]; side: string; lines: string[] } | undefined;
+  let numbered = false;
+
+  function addNote(targets: string[], side: string, text: string): void {
+    notes.push({ targetId: targets[0], text });
+    sequenceBlocks.push({ type: "note", label: text, afterEdgeIndex: ir.edges.length - 1 });
+    const nodes = targets.flatMap((target) => aliasToId.get(target) ?? aliasToId.get(target.toLowerCase()) ?? []);
+    recorder.note(text, nodes, side, ir.edges.length);
+  }
+
+  function addMessage(
+    source: string,
+    target: string,
+    label: string | undefined,
+    semantic: Record<string, unknown>,
+    color?: string,
+  ): void {
+    ir.edges.push({
+      id: `e${ir.edges.length + 1}`,
+      source,
+      target,
+      label,
+      kind: "message",
+      color,
+      semantic,
+      matchConfidence: 1,
+    });
+  }
 
   function ensureParticipant(
     rawKey: string,
@@ -312,6 +346,21 @@ export function parseSequencePlantUml(
       continue;
     }
 
+    if (blockNote) {
+      if (/^end\s*[hr]?note\b/i.test(line)) {
+        addNote(blockNote.targets, blockNote.side, blockNote.lines.join("\n"));
+        blockNote = undefined;
+      } else {
+        blockNote.lines.push(line);
+      }
+      continue;
+    }
+
+    if (/^autonumber\b/i.test(line)) {
+      numbered = !/\bstop\b/i.test(line);
+      continue;
+    }
+
     if (/^title\s+/i.test(line)) {
       ir.extras = { ...ir.extras, title: unquote(line.replace(/^title\s+/i, "")) };
       continue;
@@ -324,9 +373,11 @@ export function parseSequencePlantUml(
         label: dividerMatch[1].trim(),
         afterEdgeIndex: ir.edges.length - 1,
       });
+      recorder.divider(dividerMatch[1].trim(), ir.edges.length);
       continue;
     }
 
+    const isFrameLine = recorder.readFrame(line, ir.edges.length);
     const blockMatch = line.match(/^(alt|else|opt|loop|par)\b(?:\s+(.*))?$/i);
     if (blockMatch) {
       sequenceBlocks.push({
@@ -336,22 +387,51 @@ export function parseSequencePlantUml(
       });
       continue;
     }
+    if (isFrameLine) {
+      continue;
+    }
 
     const noteMatch = line.match(
-      /^note\s+(?:left|right|over)(?:\s+of)?\s*([^:]*)\s*:\s*(.+)$/i,
+      /^[hr]?note\s+(left|right|over|across)(?:\s+of)?\s*([^:]*?)\s*(?:#\w+\s*)?(?::\s*(.+))?$/i,
     );
     if (noteMatch) {
-      const targetRaw = noteMatch[1].split(",")[0]?.trim();
-      const text = noteMatch[2].trim();
-      notes.push({
-        targetId: targetRaw ? unquote(targetRaw) : undefined,
-        text,
-      });
-      sequenceBlocks.push({
-        type: "note",
-        label: text,
-        afterEdgeIndex: ir.edges.length - 1,
-      });
+      const last = ir.edges[ir.edges.length - 1];
+      const side = noteMatch[1]!.toLowerCase();
+      const named = (noteMatch[2] ?? "").split(",").map((part) => unquote(part.trim())).filter(Boolean);
+      const beside = side === "left" ? last?.source : last?.target;
+      const targets = named.length > 0 || !beside ? named : [beside];
+      if (noteMatch[3]) {
+        addNote(targets, side, noteMatch[3].trim());
+      } else {
+        blockNote = { targets, side, lines: [] };
+      }
+      continue;
+    }
+
+    const activation = line.match(/^(activate|deactivate|destroy)\s+(?:"([^"]+)"|([\p{L}\p{N}_.-]+))/iu);
+    if (activation) {
+      const id = ensureParticipant(activation[2] || activation[3] || "");
+      if (activation[1]!.toLowerCase() === "activate") {
+        recorder.activate(id, ir.edges.length);
+        const last = ir.edges[ir.edges.length - 1];
+        callers.push({ from: last?.target === id ? last.source : id, to: id });
+      } else {
+        recorder.deactivate(id, ir.edges.length);
+        const open = callers.map((call) => call.to).lastIndexOf(id);
+        if (open >= 0) {
+          callers.splice(open, 1);
+        }
+      }
+      continue;
+    }
+
+    const returned = line.match(/^return\b\s*(.*)$/i);
+    if (returned) {
+      const call = callers.pop();
+      if (call) {
+        addMessage(call.to, call.from, returned[1]?.trim() || undefined, { dashed: true });
+        recorder.deactivate(call.to, ir.edges.length);
+      }
       continue;
     }
 
@@ -375,15 +455,15 @@ export function parseSequencePlantUml(
     }
 
     const msgMatch = line.match(
-      /^(?:"([^"]+)"|([\p{L}\p{N}_.-]+))\s*(-->>|->>|-->|->|<<--|<-|<--)\s*(?:"([^"]+)"|([\p{L}\p{N}_.-]+))\s*:\s*(.+)$/u,
+      /^(?:"([^"]+)"|([\p{L}\p{N}_.-]+?))\s*((?:(?<=\s)[ox])?[<\\/]{0,2}-(?:\[[^\]]*\])?-?(?:>{1,2}|[\\/]{1,2})?(?:[ox](?=\s))?)\s*(?:"([^"]+)"|([\p{L}\p{N}_.-]+?))\s*(\+\+|--|\*\*|!!)?\s*(?::\s*(.+))?$/u,
     );
-    if (msgMatch) {
+    if (msgMatch && /[<>\\/]/.test(msgMatch[3]!.replace(/\[.*\]/, ""))) {
       const leftRaw = (msgMatch[1] || msgMatch[2] || "").trim();
-      const arrow = msgMatch[3];
+      const arrow = msgMatch[3]!.replace(/\[.*\]/, "");
       const rightRaw = (msgMatch[4] || msgMatch[5] || "").trim();
-      const message = msgMatch[6].trim();
+      const color = /\[#(\w+)/.exec(msgMatch[3]!)?.[1];
 
-      const isLeftArrow = arrow.startsWith("<");
+      const isLeftArrow = arrow.includes("<") && !arrow.includes(">");
       const fromKey = isLeftArrow ? rightRaw : leftRaw;
       const toKey = isLeftArrow ? leftRaw : rightRaw;
 
@@ -392,18 +472,33 @@ export function parseSequencePlantUml(
       if (!sourceId || !targetId) {
         continue;
       }
-      ir.edges.push({
-        id: `e${ir.edges.length + 1}`,
-        source: sourceId,
-        target: targetId,
-        label: message,
-        kind: "message",
-        semantic: { dashed: arrow.includes("--") },
-        matchConfidence: 1,
-      });
+      const head = sequenceArrowHead(arrow);
+      addMessage(
+        sourceId,
+        targetId,
+        msgMatch[7]?.trim(),
+        {
+          dashed: arrow.includes("--"),
+          ...(head !== "arrow" ? { head } : />>|<</.test(arrow) ? { head: "open" } : {}),
+          ...(arrow.includes("<") && arrow.includes(">") ? { bidirectional: true } : {}),
+        },
+        color ? `#${color}` : undefined,
+      );
+      if (msgMatch[6] === "++") {
+        recorder.activate(targetId, ir.edges.length);
+        callers.push({ from: sourceId, to: targetId });
+      } else if (msgMatch[6] === "--") {
+        recorder.deactivate(sourceId, ir.edges.length);
+      }
     }
   }
 
+  if (numbered) {
+    ir.extras = { ...ir.extras, sequenceNumbered: true };
+  }
+  if (recorder.events.length > 0) {
+    ir.extras = { ...ir.extras, sequenceEvents: recorder.events };
+  }
   if (sequenceBlocks.length > 0 || notes.length > 0) {
     ir.extras = {
       ...ir.extras,

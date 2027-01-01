@@ -61,7 +61,10 @@ function countEntityAttrs(ir: DiagramIR): number {
 function countLeafOverlappingBboxes(targetGraphml: string): number {
   const parsed = parseGraphml(targetGraphml);
   const leaves = parsed.nodes.filter(
-    (node) => !node.isGroup && node.geometry !== undefined,
+    // Рамки alt/loop пустые и обводят сообщения, подложка лежит под узлами: это не наложение.
+    (node) =>
+      !node.isGroup && node.geometry !== undefined &&
+      !node.visual?.noFill && !node.visual?.back,
   );
   let overlaps = 0;
   for (let i = 0; i < leaves.length; i += 1) {

@@ -45,8 +45,15 @@ import {
   type GraphmlNodeShape,
   type GraphmlRankDirection,
   type ParsedGraphml,
+  type PolyPoint,
 } from "@/services/graphml/graphml-types";
 import { readYedEdgeGraphics, readYedNodeGraphics } from "@/services/graphml/graphml-yed";
+import {
+  readBendsKey,
+  readEdgeVisual,
+  readNodeVisual,
+  readPorts,
+} from "@/services/graphml/graphml-visual";
 import { LocalizedAppError } from "@/utils/localized-app-error";
 
 export function escapeXml(value: string): string {
@@ -202,7 +209,11 @@ function isDirectedEdge(edge: Element, defaultDirected: boolean): boolean {
   return defaultDirected;
 }
 
-function absolutizeNestedGeometry(nodes: GraphmlNode[], edges: GraphmlEdge[]): void {
+function absolutizeNestedGeometry(
+  nodes: GraphmlNode[],
+  edges: GraphmlEdge[],
+  absoluteBends: Set<PolyPoint[]>,
+): void {
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   for (const node of nodes) {
     const geometry = node.geometry;
@@ -217,7 +228,7 @@ function absolutizeNestedGeometry(nodes: GraphmlNode[], edges: GraphmlEdge[]): v
 
   for (const edge of edges) {
     const origin = bendOrigin(edge, nodesById);
-    if (!origin || !edge.bends?.length) {
+    if (!origin || !edge.bends?.length || absoluteBends.has(edge.bends)) {
       continue;
     }
 
@@ -242,6 +253,18 @@ function bendOrigin(
   return nodesById.get(sharedParent)?.geometry;
 }
 
+/** Ключ bends хранит координаты всей диаграммы, поэтому их не сдвигают вслед за группой. */
+function plainBends(
+  entries: DataEntry[],
+  absoluteBends: Set<PolyPoint[]>,
+): PolyPoint[] | undefined {
+  const bends = readBendsKey(entries);
+  if (bends) {
+    absoluteBends.add(bends);
+  }
+  return bends;
+}
+
 function findChildGraph(node: Element): Element | undefined {
   return Array.from(node.children).find(
     (child) => localName(child.tagName) === "graph",
@@ -253,6 +276,7 @@ function collectGraph(
   keyMap: Map<string, string>,
   nodes: GraphmlNode[],
   edges: GraphmlEdge[],
+  absoluteBends: Set<PolyPoint[]>,
   parentId?: string,
 ): void {
   const defaultDirected =
@@ -270,9 +294,12 @@ function collectGraph(
       const yed = readYedNodeGraphics(child);
       const nestedGraph = findChildGraph(child);
       const namedLabel = readNamedData(entries, LABEL_ATTR_NAMES);
+      const visual = yed ? undefined : readNodeVisual(entries);
       nodes.push({
         id,
-        label: namedLabel ?? yed?.label ?? readLabel(entries) ?? id,
+        label: visual?.noLabel
+          ? ""
+          : namedLabel ?? yed?.label ?? readLabel(entries) ?? id,
         shape: yed?.shape ?? parseShape(readNamedData(entries, [SHAPE_ATTR_NAME])),
         fill: readHexColor(yed?.fill ?? readNamedData(entries, [FILL_ATTR_NAME])),
         fill2: readHexColor(yed?.fill2),
@@ -286,10 +313,11 @@ function collectGraph(
           fill: readHexColor(lane.fill) ?? TABLE_LANE_MAIN,
         })),
         headerHeight: yed?.headerHeight,
+        visual,
       });
 
       if (nestedGraph) {
-        collectGraph(nestedGraph, keyMap, nodes, edges, id);
+        collectGraph(nestedGraph, keyMap, nodes, edges, absoluteBends, id);
       }
       continue;
     }
@@ -304,6 +332,7 @@ function collectGraph(
       const entries = readDataEntries(child, keyMap);
       const yed = readYedEdgeGraphics(child);
       const namedLabel = readNamedData(entries, LABEL_ATTR_NAMES);
+      const ports = yed ? {} : readPorts(entries);
       edges.push({
         source,
         target,
@@ -313,11 +342,14 @@ function collectGraph(
         dashed: yed
           ? yed.dashed
           : readNamedData(entries, [STYLE_ATTR_NAME]) === DASHED_STYLE,
-        bends: yed?.bends,
+        bends: yed?.bends ?? plainBends(entries, absoluteBends),
         sourceOffset: yed?.sourceOffset,
         targetOffset: yed?.targetOffset,
         labelAnchor: yed?.labelAnchor,
         labelBox: yed?.labelBox,
+        sourcePort: ports.source,
+        targetPort: ports.target,
+        visual: yed ? undefined : readEdgeVisual(entries),
       });
     }
   }
@@ -358,8 +390,9 @@ export function parseGraphml(source: string): ParsedGraphml {
 
   const nodes: GraphmlNode[] = [];
   const edges: GraphmlEdge[] = [];
-  collectGraph(graphElement, keyMap, nodes, edges);
-  absolutizeNestedGeometry(nodes, edges);
+  const absoluteBends = new Set<PolyPoint[]>();
+  collectGraph(graphElement, keyMap, nodes, edges, absoluteBends);
+  absolutizeNestedGeometry(nodes, edges, absoluteBends);
 
   if (nodes.length === 0) {
     throw new LocalizedAppError("graphml.noNodes");

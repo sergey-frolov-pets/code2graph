@@ -6,8 +6,16 @@ import {
   type DiagramNodeShape,
   uniqueDiagramId,
 } from "@/services/conversion/diagram-ir";
+import { buildSequenceScene } from "@/services/conversion/emit/sequence-scene";
+import { emitGraphmlScene } from "@/services/conversion/trace/emit-scene";
+import {
+  encodeVector,
+  type GraphmlVector,
+  VISUAL_KEYS,
+} from "@/services/graphml/graphml-visual";
 import {
   layoutIrForGraphml,
+  resolveNodeMark,
   type IrEdgeLayout,
   type IrGroupLayout,
   type IrNodeLayout,
@@ -15,6 +23,53 @@ import {
 import { DASHED_STYLE, type GraphmlGeometry } from "@/services/graphml/graphml-types";
 
 export const GRAPHML_IR_PAYLOAD_ATTR_NAME = "c2g_ir" as const;
+
+const VISUAL_KEY_ROWS = [
+  ["d19", "node", VISUAL_KEYS.radius],
+  ["d20", "node", VISUAL_KEYS.vector],
+  ["d21", "node", VISUAL_KEYS.noLabel],
+  ["d22", "edge", VISUAL_KEYS.sourceArrow],
+  ["d23", "edge", VISUAL_KEYS.targetArrow],
+] as const;
+
+function cylinderVector(width: number, height: number, fill: string, stroke: string): GraphmlVector {
+  const lid = 6;
+  return {
+    width,
+    height,
+    items: [
+      {
+        type: "path",
+        fill,
+        stroke,
+        width: 1.5,
+        dash: "",
+        d: `M0 ${lid}C0 -2 ${width} -2 ${width} ${lid}L${width} ${height - lid}C${width} ${height + 2} 0 ${height + 2} 0 ${height - lid}Z`,
+      },
+      { type: "path", fill: "none", stroke, width: 1.5, dash: "", d: `M0 ${lid}C0 ${lid + 8} ${width} ${lid + 8} ${width} ${lid}` },
+    ],
+  };
+}
+
+/** Чёрная точка внутри кольца конечного состояния. */
+function endMarkVector(size: number): GraphmlVector {
+  const a = size * 0.25;
+  const b = size * 0.75;
+  const c = size / 2;
+  const k = size * 0.17;
+  return {
+    width: size,
+    height: size,
+    items: [{
+      type: "path",
+      fill: "#1e293b",
+      stroke: "none",
+      width: 1,
+      dash: "",
+      d: `M${a} ${c}C${a} ${a - k / 2} ${b} ${a - k / 2} ${b} ${c}C${b} ${b + k / 2} ${a} ${b + k / 2} ${a} ${c}Z`,
+    }],
+  };
+}
 
 export interface EmitGraphmlOptions {
   /** Emit yEd `<y:ShapeNode>` / `<y:PolyLineEdge>` blocks alongside standard keys (default: false to keep clean GraphML unless requested). */
@@ -150,6 +205,43 @@ function augmentIrWithNotes(ir: DiagramIR): DiagramIR {
   return clone;
 }
 
+/** Кружки начала и конца: в IR это признаки состояний, на диаграмме — отдельные фигуры. */
+function augmentIrWithStateMarks(ir: DiagramIR): DiagramIR {
+  const marked = ir.nodes.filter((node) => node.semantic?.isInitial || node.semantic?.isFinal);
+  if (ir.kind !== "state" || marked.length === 0) {
+    return ir;
+  }
+  const clone = cloneDiagramIr(ir);
+  const usedIds = new Set([...clone.nodes, ...(clone.groups ?? [])].map((item) => item.id));
+  const marks = new Map<string, string>();
+  const mark = (kind: "start" | "end", groupId: string | undefined): string => {
+    const key = `${kind}|${groupId ?? ""}`;
+    const known = marks.get(key);
+    if (known) {
+      return known;
+    }
+    const id = uniqueDiagramId(kind, usedIds);
+    marks.set(key, id);
+    clone.nodes.push({ id, label: "", kind, groupId, semantic: { mark: kind }, matchConfidence: 1 });
+    return id;
+  };
+  for (const node of marked) {
+    for (const [flag, kind] of [["isInitial", "start"], ["isFinal", "end"]] as const) {
+      if (node.semantic?.[flag]) {
+        const id = mark(kind, node.groupId);
+        clone.edges.push({
+          id: `e_${id}_${node.id}`,
+          source: kind === "start" ? id : node.id,
+          target: kind === "start" ? node.id : id,
+          directed: true,
+          matchConfidence: 1,
+        });
+      }
+    }
+  }
+  return clone;
+}
+
 function emitLeafNodeLines(
   nodeLayout: IrNodeLayout,
   parentOrigin: { x: number; y: number },
@@ -167,7 +259,7 @@ function emitLeafNodeLines(
   if (fill) {
     lines.push(`${indent}  <data key="d4">${escapeXml(fill)}</data>`);
   }
-  const graphmlShape = graphmlShapeName(shape);
+  const graphmlShape = shape === "cylinder" ? "none" : graphmlShapeName(shape);
   if (graphmlShape) {
     lines.push(`${indent}  <data key="d5">${escapeXml(graphmlShape)}</data>`);
   }
@@ -184,6 +276,23 @@ function emitLeafNodeLines(
     : undefined;
   if (stereo) {
     lines.push(`${indent}  <data key="d11">${escapeXml(stereo)}</data>`);
+  }
+
+  const mark = resolveNodeMark(node);
+  if (mark) {
+    lines.push(`${indent}  <data key="d21">true</data>`);
+  }
+  const radius = mark ? undefined : shape === "stadium" ? geometry.height / 2 : shape === "round" ? 10 : undefined;
+  if (radius !== undefined) {
+    lines.push(`${indent}  <data key="d19">${formatNum(radius)}</data>`);
+  }
+  const vector = mark === "end"
+    ? endMarkVector(geometry.width)
+    : shape === "cylinder"
+      ? cylinderVector(geometry.width, geometry.height, fill ?? "#ffffff", stroke ?? "#64748b")
+      : undefined;
+  if (vector) {
+    lines.push(`${indent}  <data key="d20">${escapeXml(encodeVector(vector))}</data>`);
   }
 
   if (includeYed) {
@@ -326,6 +435,12 @@ function emitEdgeLines(
   if (edge.kind && edge.kind !== "arrow") {
     lines.push(`${indent}  <data key="d13">${escapeXml(edge.kind)}</data>`);
   }
+  if (edge.sourceArrow || edge.targetArrow) {
+    lines.push(
+      `${indent}  <data key="d22">${edge.sourceArrow ?? "none"}</data>`,
+      `${indent}  <data key="d23">${edge.targetArrow ?? "none"}</data>`,
+    );
+  }
   if (edge.sourceLabel) {
     lines.push(`${indent}  <data key="d17">${escapeXml(edge.sourceLabel)}</data>`);
   }
@@ -370,7 +485,16 @@ export function emitGraphmlFromIr(
   const includeYed = options.includeYedGraphics ?? false;
   const includeIrPayload = options.includeIrPayload ?? true;
 
-  const workingIr = augmentIrWithNotes(ir);
+  if (ir.kind === "sequence" && ir.edges.length > 0 && !includeYed) {
+    return emitGraphmlScene(
+      buildSequenceScene(ir),
+      includeIrPayload
+        ? { key: GRAPHML_IR_PAYLOAD_ATTR_NAME, json: JSON.stringify(ir) }
+        : undefined,
+    );
+  }
+
+  const workingIr = augmentIrWithStateMarks(augmentIrWithNotes(ir));
   const layout = layoutIrForGraphml(workingIr);
 
   const xmlnsY = includeYed
@@ -398,6 +522,10 @@ export function emitGraphmlFromIr(
     '  <key id="d17" for="edge" attr.name="sourceLabel" attr.type="string"/>',
     '  <key id="d18" for="edge" attr.name="targetLabel" attr.type="string"/>',
   ];
+
+  for (const [id, owner, name] of VISUAL_KEY_ROWS) {
+    lines.push(`  <key id="${id}" for="${owner}" attr.name="${name}" attr.type="string"/>`);
+  }
 
   if (includeYed) {
     lines.push(
