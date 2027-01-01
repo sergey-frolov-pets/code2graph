@@ -332,6 +332,7 @@ export const miscMessages = {
   "toolbar.themeToLight": "Mudar para o tema claro do diagrama",
   "toolbar.themeToDark": "Mudar para o tema escuro do diagrama",
   "toolbar.refresh": "Atualizar",
+  "toolbar.moveElements": "Mover elementos arrastando",
   "toolbar.renderOnline": "Gerar uma vez em {site}",
   "toolbar.renderOnlineTitle": "Geração online única",
   "toolbar.renderOnlineWarning": "O código do diagrama será enviado a {site} para renderizar o diagrama. Esse site receberá o conteúdo do diagrama. É uma geração única: as próximas edições voltam a ser desenhadas neste dispositivo.",

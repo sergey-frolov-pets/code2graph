@@ -346,6 +346,7 @@ export const miscMessages = {
   "toolbar.themeToLight": "Переключить на светлую тему диаграммы",
   "toolbar.themeToDark": "Переключить на тёмную тему диаграммы",
   "toolbar.refresh": "Обновить",
+  "toolbar.moveElements": "Перемещать элементы перетаскиванием",
   "toolbar.renderOnline": "Разовая генерация на {site}",
   "toolbar.renderOnlineTitle": "Разовая онлайн-генерация",
   "toolbar.renderOnlineWarning": "Исходный код диаграммы будет отправлен на {site} для рендеринга диаграммы. Сайт получит содержимое диаграммы. Это разовая генерация: следующие правки снова рисуются на этом устройстве.",

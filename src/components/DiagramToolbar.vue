@@ -31,6 +31,9 @@ const props = defineProps<{
   presentationOpen: boolean;
   /** Подпись кнопки разовой онлайн-генерации. Пусто — формат рисуется только локально. */
   onlineRenderLabel?: string;
+  /** Элементы диаграммы можно перетаскивать (GraphML в редакторе). */
+  canMoveElements?: boolean;
+  moveElements?: boolean;
 }>();
 
 const COPY_PNG_ACK_MS = 1600;
@@ -48,6 +51,7 @@ const emit = defineEmits<{
   openAppearance: [];
   togglePresentation: [];
   renderOnline: [];
+  toggleMoveElements: [];
 }>();
 
 const { t } = useLocale();
@@ -287,6 +291,16 @@ async function acknowledgeCopiedPng(): Promise<void> {
       @click="emit('renderOnline')"
     >
       <ActionIcon name="globe" />
+    </IconButton>
+
+    <IconButton
+      v-if="canMoveElements"
+      :label="t('toolbar.moveElements')"
+      :pressed="moveElements"
+      data-testid="preview-move-elements"
+      @click="emit('toggleMoveElements')"
+    >
+      <ActionIcon name="move" />
     </IconButton>
 
     <IconButton

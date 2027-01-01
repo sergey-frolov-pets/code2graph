@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref, toRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, toRef, watch } from "vue";
 import AppearanceModal from "@/components/AppearanceModal.vue";
 import DiagramToolbar from "@/components/DiagramToolbar.vue";
 import PresentationPanel from "@/components/preview/PresentationPanel.vue";
@@ -10,6 +10,7 @@ import PanelDualScreenButton from "@/components/PanelDualScreenButton.vue";
 import PanelFullscreenButton from "@/components/PanelFullscreenButton.vue";
 import { useLocale } from "@/composables/useLocale";
 import { isFeatureAllowed } from "@/composables/useFeatureGate";
+import { useGraphmlNodeDrag } from "@/composables/useGraphmlNodeDrag";
 import { useImageSize } from "@/composables/useImageSize";
 import { usePresentationSession } from "@/composables/usePresentationSession";
 import { usePreviewPanZoom } from "@/composables/usePreviewPanZoom";
@@ -114,6 +115,8 @@ const {
   zoomIn,
   zoomOut,
   setZoomPercent,
+  fitToView,
+  keepViewOnNextMarkup,
   setCameraFrame,
   readCameraFrame,
   setInteractionLocked,
@@ -177,6 +180,62 @@ const presentation = usePresentationSession({
 });
 provide(presentationSessionKey, presentation);
 
+const effectsLive = computed(
+  () => presentation.playback.playing.value || presentation.playback.animating.value,
+);
+
+const canMoveElements = computed(
+  () => props.diagramFormat === "graphml" && props.canEditPresentation === true,
+);
+/** На сенсорном экране палец сначала двигает холст, режим включают кнопкой. */
+const moveElements = ref(!window.matchMedia?.("(pointer: coarse)").matches);
+const nodeMoveActive = computed(
+  () =>
+    canMoveElements.value
+    && moveElements.value
+    && !presentation.panelOpen.value
+    && !effectsLive.value,
+);
+const nodeDrag = useGraphmlNodeDrag({
+  viewportRef,
+  contentRef,
+  markup: previewMarkup,
+  source: toRef(props, "source"),
+  enabled: nodeMoveActive,
+  isPanning: computed(() => isDragging.value || isPinching.value),
+  keepViewOnNextMarkup,
+  onSource: (value) => {
+    emit("update:source", value);
+    void nextTick(() => emit("renderNow"));
+  },
+  onDoubleTap: fitToView,
+  onPinch: (events) => events.forEach((event) => onPointerDown(event)),
+});
+
+function onViewportPointerDown(event: PointerEvent): void {
+  if (!nodeDrag.onPointerDown(event)) {
+    onPointerDown(event);
+  }
+}
+
+function onViewportPointerMove(event: PointerEvent): void {
+  if (!nodeDrag.onPointerMove(event)) {
+    onPointerMove(event);
+  }
+}
+
+function onViewportPointerUp(event: PointerEvent): void {
+  if (!nodeDrag.onPointerUp(event)) {
+    onPointerUp(event);
+  }
+}
+
+function onViewportPointerCancel(event: PointerEvent): void {
+  if (!nodeDrag.onPointerCancel(event)) {
+    onPointerCancel(event);
+  }
+}
+
 function onTogglePresentation(): void {
   if (!isFeatureAllowed("editor.presentation")) {
     return;
@@ -217,10 +276,6 @@ watch(
       isFullscreen.value = true;
     }
   },
-);
-
-const effectsLive = computed(
-  () => presentation.playback.playing.value || presentation.playback.animating.value,
 );
 
 function sceneStyle(target: "frame" | "diagram"): Record<string, string> {
@@ -320,6 +375,9 @@ watch(
           :presentation-enabled="presentation.enabled.value"
           :presentation-open="presentation.panelOpen.value"
           :online-render-label="onlineRenderLabel"
+          :can-move-elements="canMoveElements"
+          :move-elements="moveElements"
+          @toggle-move-elements="moveElements = !moveElements"
           @toggle-presentation="onTogglePresentation"
           @render-now="emit('renderNow')"
           @render-online="emit('renderOnline')"
@@ -377,12 +435,16 @@ watch(
         <div
           ref="viewportRef"
           class="preview-viewport"
-          :class="{ 'is-dragging': isDragging, 'is-pinching': isPinching }"
+          :class="{
+            'is-dragging': isDragging || nodeDrag.isDragging.value,
+            'is-pinching': isPinching,
+            'is-node-move': nodeMoveActive,
+          }"
           :style="transparentPreview ? undefined : { background: previewBackground }"
-          @pointerdown="onPointerDown"
-          @pointermove="onPointerMove"
-          @pointerup="onPointerUp"
-          @pointercancel="onPointerCancel"
+          @pointerdown="onViewportPointerDown"
+          @pointermove="onViewportPointerMove"
+          @pointerup="onViewportPointerUp"
+          @pointercancel="onViewportPointerCancel"
           @pointerleave="onViewportPointerLeave"
         >
           <div

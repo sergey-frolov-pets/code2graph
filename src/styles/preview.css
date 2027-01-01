@@ -31,7 +31,17 @@
   cursor: grab;
 }
 
-.preview-viewport.is-dragging {
+/* Узел, который тянут за край картинки, не обрезаем. */
+.preview-viewport.is-node-move .preview-content svg {
+  overflow: visible;
+}
+
+.preview-viewport.is-node-move :is(.graphml-node, .graphml-group) {
+  cursor: move;
+}
+
+.preview-viewport.is-dragging,
+.preview-viewport.is-dragging :is(.graphml-node, .graphml-group) {
   cursor: grabbing;
 }
 

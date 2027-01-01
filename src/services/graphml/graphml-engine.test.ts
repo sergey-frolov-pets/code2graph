@@ -316,7 +316,7 @@ describe("graphml samples", () => {
     expect(svg).toContain(">Yes<");
     expect(svg).toContain(">No<");
 
-    const firstEdge = svg.match(/<g class="graphml-edge">\s*<path d="([^"]+)"/);
+    const firstEdge = svg.match(/<g class="graphml-edge"[^>]*>\s*<path d="([^"]+)"/);
     const coordinates = [...(firstEdge?.[1] ?? "").matchAll(/-?\d+(?:\.\d+)?/g)].map((match) => Number(match[0]));
     const startY = coordinates[1] ?? 0;
     const endY = coordinates[coordinates.length - 1] ?? 0;

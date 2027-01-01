@@ -130,6 +130,12 @@ function renderNodeLabel(
   return `<text y="${centerY}" ${paint}>${tspans}</text>`;
 }
 
+/** По этим атрибутам превью находит узел, который перетаскивают. */
+function nodeDataAttributes(node: GraphmlNode): string {
+  const parent = node.parentId ? ` data-node-parent="${escapeXml(node.parentId)}"` : "";
+  return ` data-node-id="${escapeXml(node.id)}"${parent}`;
+}
+
 function gradientId(index: number): string {
   return `graphml-fill-${index}`;
 }
@@ -239,6 +245,8 @@ function renderGraphmlSvg(
 
     const labelPoint = layoutEdge.labelPoint;
     return [{
+      source: edge.source,
+      target: edge.target,
       label: edge.label,
       color: edge.color,
       directed: edge.directed,
@@ -345,7 +353,7 @@ function renderGraphmlSvg(
       const title = rendered.node.lanes?.length
         ? `<text x="${formatCoord(rendered.x + rendered.width / 2)}" y="${formatCoord(rendered.y + (rendered.node.headerHeight ?? 0) / 2)}" fill="${titleFill}" font-family="${FONT_FAMILY}" font-size="${GROUP_LABEL_FONT_SIZE}" text-anchor="middle" dominant-baseline="middle">${label}</text>`
         : `<text x="${formatCoord(rendered.x + GROUP_LABEL_INSET_X)}" y="${formatCoord(rendered.y - GROUP_LABEL_BASELINE_GAP)}" fill="${titleFill}" font-family="${FONT_FAMILY}" font-size="${GROUP_LABEL_FONT_SIZE}" text-anchor="start">${label}</text>`;
-      return `<g class="graphml-group">
+      return `<g class="graphml-group"${nodeDataAttributes(rendered.node)}>
   <rect x="${formatCoord(rendered.x)}" y="${formatCoord(rendered.y)}" width="${formatCoord(rendered.width)}" height="${formatCoord(rendered.height)}" rx="${NODE_RX}" fill="${fill}" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"/>
   ${lanes}
   ${title}
@@ -390,7 +398,7 @@ function renderGraphmlSvg(
         rendered.node.dashed,
       );
 
-      return `<g class="graphml-node">
+      return `<g class="graphml-node"${nodeDataAttributes(rendered.node)}>
   ${shape}
   ${renderNodeLabel(
     rendered.node.label,
@@ -419,7 +427,7 @@ function renderGraphmlSvg(
   <text x="${formatCoord(label.cx)}" y="${formatCoord(label.cy)}" fill="${colors.textFill}" font-family="${FONT_FAMILY}" font-size="${EDGE_LABEL_FONT_SIZE}" text-anchor="middle" dominant-baseline="middle">${escapeXml(label.text)}</text>`
         : "";
 
-      return `<g class="graphml-edge">
+      return `<g class="graphml-edge" data-edge-source="${escapeXml(edge.source)}" data-edge-target="${escapeXml(edge.target)}">
   <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"${dash}${marker}/>
   ${labelMarkup}
 </g>`;

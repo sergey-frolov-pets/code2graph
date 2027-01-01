@@ -24,6 +24,7 @@ export const SEGMENT_PARALLEL_EPSILON = 1e-9;
 export const ELLIPSE_BOUNDARY_EPSILON = 0.0001;
 export const MIN_NODE_EXTENT = 1;
 export const MIN_SEGMENT_LENGTH = 1;
+export const PARALLEL_EDGE_GAP = 18;
 export const DASHED_STROKE_PATTERN = "6 4";
 export const LABEL_ATTR_NAMES = ["label", "nodeLabel", "edgeLabel"] as const;
 export const SHAPE_ATTR_NAME = "shape";
@@ -223,6 +224,8 @@ export interface PlacedEdgeLabel {
 }
 
 export interface EdgeLayout {
+  source: string;
+  target: string;
   label?: string;
   color?: string;
   directed: boolean;

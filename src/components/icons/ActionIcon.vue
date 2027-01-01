@@ -25,6 +25,7 @@ import {
   Expand,
   Library,
   Moon,
+  Move,
   Plus,
   Redo2,
   RefreshCw,
@@ -97,7 +98,8 @@ export type ActionIconName =
   | "split-vertical"
   | "split-horizontal"
   | "center-line"
-  | "fit";
+  | "fit"
+  | "move";
 
 const props = withDefaults(
   defineProps<{
@@ -157,6 +159,7 @@ const ICON_MAP: Record<ActionIconName, Component> = {
   "split-horizontal": SquareSplitHorizontal,
   "center-line": AlignHorizontalSpaceAround,
   fit: Expand,
+  move: Move,
 };
 
 const iconComponent = computed(() => ICON_MAP[props.name]);

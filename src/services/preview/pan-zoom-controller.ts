@@ -62,8 +62,8 @@ export class PreviewPanZoomController {
     measureImageSize(this.state, this.deps);
   }
 
-  syncFromMarkup(): void {
-    syncFromMarkup(this.state, this.deps);
+  syncFromMarkup(keepView?: () => { x: number; y: number } | null): void {
+    syncFromMarkup(this.state, this.deps, keepView);
   }
 
   zoomIn(): void {
