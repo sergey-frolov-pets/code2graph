@@ -71,7 +71,7 @@ test.describe("GraphML drag", () => {
     await page.getByTestId("preview-move-elements").click();
     await drag(page, target, 60, 30);
     await expect(editor).toHaveValue(original);
-    expect(Math.abs((await center(target)).x - from.x - 60)).toBeLessThan(3);
+    await expect.poll(async () => Math.abs((await center(target)).x - from.x - 60)).toBeLessThan(3);
   });
 
   test("bends an edge, moves its end and its label, removes the bend", async ({ page }) => {
@@ -138,5 +138,30 @@ test.describe("GraphML drag", () => {
     await expect(selected).toHaveCount(1);
     await nodes.nth(1).click();
     await expect(selected).toHaveCount(2);
+  });
+
+  test("undoes and redoes a move from the preview toolbar without moving the view", async ({ page }) => {
+    const editor = page.locator(".code-editor__textarea");
+    const original = await editor.inputValue();
+    const undo = page.getByTestId("preview-undo");
+    const redo = page.getByTestId("preview-redo");
+    await page.getByTitle("Zoom in").or(page.getByLabel("Zoom in")).first().click();
+    const target = page.locator(".preview-content .graphml-node").first();
+    const before = await center(target);
+
+    await drag(page, target, 0, 64);
+    await expect(editor).not.toHaveValue(original);
+    await expect(undo).toBeEnabled();
+    const moved = await editor.inputValue();
+    const after = await center(target);
+
+    await undo.click();
+    await expect(editor).toHaveValue(original);
+    await expect.poll(async () => Math.abs((await center(target)).y - before.y)).toBeLessThan(2);
+    expect(Math.abs((await center(target)).x - before.x)).toBeLessThan(2);
+
+    await redo.click();
+    await expect(editor).toHaveValue(moved);
+    await expect.poll(async () => Math.abs((await center(target)).y - after.y)).toBeLessThan(2);
   });
 });

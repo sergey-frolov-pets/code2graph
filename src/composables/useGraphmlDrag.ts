@@ -208,17 +208,31 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
     }
   }
 
-  /** Отдаёт новый исходник и держит диаграмму на месте, когда придёт его картинка. */
-  function commit(source: string, svg: SVGSVGElement, gesture: Gesture | null): void {
+  function nodeIds(svg: SVGSVGElement): string {
+    return [...svg.querySelectorAll<SVGElement>("[data-node-id]")].map((node) => node.dataset.nodeId).join("\n");
+  }
+
+  /** Держит диаграмму на месте, когда придёт следующая картинка. Другую диаграмму превью впишет заново. */
+  function keepView(): void {
+    const svg = findSvg();
+    if (!svg) {
+      return;
+    }
     const before = toScreen(svg, { x: 0, y: 0 });
+    const ids = nodeIds(svg);
     options.keepViewOnNextMarkup(() => {
       const next = findSvg();
-      if (!next) {
+      if (!next || nodeIds(next) !== ids) {
         return null;
       }
       const after = toScreen(next, { x: 0, y: 0 });
       return { x: before.x - after.x, y: before.y - after.y };
     });
+  }
+
+  /** Отдаёт новый исходник, а до его картинки оставляет на экране результат жеста. */
+  function commit(source: string, gesture: Gesture | null): void {
+    keepView();
     pending = { gesture, source };
     options.onSource(source);
   }
@@ -251,7 +265,7 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
       const current = scene(svg);
       const next = current && removeWaypoint(current, target.edgeIndex, target.handle);
       if (next) {
-        commit(next, svg, null);
+        commit(next, null);
       }
     }
   }
@@ -350,7 +364,7 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
         state.gesture?.restore();
       }
     } else {
-      commit(next, state.svg, state.gesture);
+      commit(next, state.gesture);
     }
     return true;
   }
@@ -396,5 +410,5 @@ export function useGraphmlDrag(options: UseGraphmlDragOptions) {
 
   onUnmounted(finish);
 
-  return { isDragging, onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
+  return { isDragging, keepView, onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
 }

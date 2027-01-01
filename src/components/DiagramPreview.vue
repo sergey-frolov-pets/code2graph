@@ -228,6 +228,17 @@ const elementDrag = useGraphmlDrag({
   onPinch: (events) => events.forEach((event) => onPointerDown(event)),
 });
 
+/** Шаг истории из панели превью: масштаб и место сохраняются, картинка меняется сразу. */
+function stepHistory(step: "undo" | "redo"): void {
+  elementDrag.keepView();
+  if (step === "undo") {
+    emit("undo");
+  } else {
+    emit("redo");
+  }
+  void nextTick(() => emit("renderNow"));
+}
+
 function onViewportPointerDown(event: PointerEvent): void {
   if (!elementDrag.onPointerDown(event)) {
     onPointerDown(event);
@@ -411,6 +422,10 @@ watch(
           :can-move-elements="canMoveElements"
           :move-elements="moveElements"
           :frame-mode="frameMode"
+          :can-undo="canUndo"
+          :can-redo="canRedo"
+          @undo="stepHistory('undo')"
+          @redo="stepHistory('redo')"
           @toggle-move-elements="toggleMoveElements"
           @toggle-frame-mode="frameMode = !frameMode"
           @toggle-presentation="onTogglePresentation"

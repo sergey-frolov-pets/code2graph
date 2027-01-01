@@ -35,6 +35,8 @@ const props = defineProps<{
   canMoveElements?: boolean;
   moveElements?: boolean;
   frameMode?: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }>();
 
 const COPY_PNG_ACK_MS = 1600;
@@ -54,6 +56,8 @@ const emit = defineEmits<{
   renderOnline: [];
   toggleMoveElements: [];
   toggleFrameMode: [];
+  undo: [];
+  redo: [];
 }>();
 
 const { t } = useLocale();
@@ -294,6 +298,25 @@ async function acknowledgeCopiedPng(): Promise<void> {
     >
       <ActionIcon name="globe" />
     </IconButton>
+
+    <template v-if="canMoveElements">
+      <IconButton
+        :label="t('editor.undo')"
+        :disabled="!canUndo"
+        data-testid="preview-undo"
+        @click="emit('undo')"
+      >
+        <ActionIcon name="undo" />
+      </IconButton>
+      <IconButton
+        :label="t('editor.redo')"
+        :disabled="!canRedo"
+        data-testid="preview-redo"
+        @click="emit('redo')"
+      >
+        <ActionIcon name="redo" />
+      </IconButton>
+    </template>
 
     <IconButton
       v-if="canMoveElements"
