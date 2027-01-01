@@ -33,7 +33,6 @@ export const graphmlLanguageModule: DiagramLanguageModule = {
   openFileKey: "editor.openGraphml",
   saveFileKey: "editor.saveGraphml",
   placeholderKey: "editor.placeholderGraphml",
-  engineNotReadyKey: "app.engineNotReady",
   detectPriority: 50,
   isFallbackFormat: false,
   supportsSyntaxHighlight: true,

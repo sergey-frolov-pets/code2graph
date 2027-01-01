@@ -11,10 +11,17 @@ export async function loadMermaid(): Promise<MermaidApi> {
   }
 
   if (!loadPromise) {
-    loadPromise = import("mermaid").then((module) => {
-      mermaidModule = module.default;
-      return mermaidModule;
-    });
+    loadPromise = import("mermaid").then(
+      (module) => {
+        mermaidModule = module.default;
+        return mermaidModule;
+      },
+      (error: unknown) => {
+        // Обрыв связи не навсегда: следующий вызов попробует снова.
+        loadPromise = null;
+        throw error;
+      },
+    );
   }
 
   return loadPromise;

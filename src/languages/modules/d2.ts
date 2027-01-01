@@ -33,7 +33,6 @@ export const d2LanguageModule: DiagramLanguageModule = {
   openFileKey: "editor.openD2",
   saveFileKey: "editor.saveD2",
   placeholderKey: "editor.placeholderD2",
-  engineNotReadyKey: "app.d2EngineNotReady",
   detectPriority: 20,
   isFallbackFormat: false,
   supportsSyntaxHighlight: true,

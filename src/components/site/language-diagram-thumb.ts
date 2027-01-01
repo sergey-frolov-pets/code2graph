@@ -2,7 +2,10 @@ import { LAYOUT_ENGINES } from "@/constants";
 import { DEFAULT_RENDER_MODE } from "@/constants/render-settings";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import type { FormatContext } from "@/formats/types";
+import { registerSamplePictures } from "@/services/instant-preview";
 import { loadPrerenderedThumb } from "@/components/site/prerendered-thumbs";
+
+registerSamplePictures(loadPrerenderedThumb);
 
 const renderTailByFormat = new Map<string, Promise<void>>();
 

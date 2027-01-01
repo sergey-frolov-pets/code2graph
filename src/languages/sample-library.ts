@@ -24,3 +24,19 @@ export function loadSampleLibrary(): Promise<SampleLibrary> {
     });
   return pending;
 }
+
+let markStarted: () => void = () => {};
+const editorStarted = new Promise<void>((resolve) => {
+  markStarted = resolve;
+});
+
+/** Движок диаграммы на экране загружен (или не загрузился): сеть свободна. */
+export function releaseSampleLibrary(): void {
+  markStarted();
+}
+
+/** Для дел, которые подождут: не отбирает сеть у движка при запуске. */
+export async function loadSampleLibraryWhenIdle(): Promise<SampleLibrary> {
+  await editorStarted;
+  return loadSampleLibrary();
+}

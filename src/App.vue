@@ -89,6 +89,7 @@ const {
   svg,
   error,
   isRendering,
+  engineDownload,
   isValidating,
   syntaxErrorLines,
   loadedFileName,
@@ -314,6 +315,7 @@ onUnmounted(() => {
         :diagram-title="shell.activeDocumentTitle.value"
         :error="error"
         :is-rendering="isRendering"
+        :engine-download="engineDownload"
         :can-export="canExport"
         :copy-png="shell.copyPng"
         v-model:preview-background="previewBackground"

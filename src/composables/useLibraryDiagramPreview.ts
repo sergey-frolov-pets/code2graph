@@ -49,7 +49,7 @@ export function useLibraryDiagramPreview() {
     await bootFormatEngine(format, context);
 
     if (!handler.isEngineReady(context)) {
-      error.value = t("app.engineNotReady");
+      error.value = t("app.engineLoadError");
       return false;
     }
 

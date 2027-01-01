@@ -64,7 +64,6 @@ export interface DiagramLanguageModule {
   openFileKey: LocaleKey;
   saveFileKey: LocaleKey;
   placeholderKey: LocaleKey;
-  engineNotReadyKey: LocaleKey;
   /** Higher values win when several detectors match the same source. */
   detectPriority: number;
   /** PlantUML stays the fallback when a file name has no stronger marker. */

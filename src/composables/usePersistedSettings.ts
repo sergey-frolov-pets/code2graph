@@ -16,7 +16,7 @@ import {
   getPlantUmlDefaultSource,
   isPlantUmlDefaultSource,
 } from "@/constants/samples/plantuml-default-source";
-import { loadSampleLibrary } from "@/languages/sample-library";
+import { loadSampleLibraryWhenIdle } from "@/languages/sample-library";
 import {
   DEFAULT_EDITOR_AUTOCOMPLETE,
   DEFAULT_EDITOR_FONT_FAMILY_ID,
@@ -201,7 +201,7 @@ export function usePersistedSettings() {
       return;
     }
 
-    const library = await loadSampleLibrary().catch(() => null);
+    const library = await loadSampleLibraryWhenIdle().catch(() => null);
     // Пока примеры грузились, человек мог начать печатать.
     if (!library || source.value !== current) {
       return;

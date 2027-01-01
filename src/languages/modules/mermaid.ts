@@ -36,7 +36,6 @@ export const mermaidLanguageModule: DiagramLanguageModule = {
   openFileKey: "editor.openMermaid",
   saveFileKey: "editor.saveMermaid",
   placeholderKey: "editor.placeholderMermaid",
-  engineNotReadyKey: "app.mermaidEngineNotReady",
   detectPriority: 40,
   isFallbackFormat: false,
   supportsSyntaxHighlight: true,

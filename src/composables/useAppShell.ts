@@ -33,6 +33,7 @@ import { useSyntaxValidation } from "@/composables/useSyntaxValidation";
 import { getLibraryApiBaseUrl } from "@/config/library-api";
 import { setDocumentFeatureSnapshot } from "@/composables/useFeatureGate";
 import { SESSION_CHANGE_TRACKING_ENABLED } from "@/constants/editor-settings";
+import type { EngineDownloadProgress } from "@/services/engine-download";
 import type { DiagramFormat } from "@/constants/diagram-formats";
 import { getDiagramFormatDefinition } from "@/constants/diagram-formats";
 import { resolveDiagramFileName } from "@/utils/diagram-files";
@@ -57,7 +58,7 @@ import {
 import { consumeLandingSample } from "@/services/landing-sample";
 import { parseAppRoute } from "@/router";
 import { scheduleEngineWarmup } from "@/pwa/engine-warmup";
-import { loadSampleLibrary } from "@/languages/sample-library";
+import { loadSampleLibrary, releaseSampleLibrary } from "@/languages/sample-library";
 import { upsertDataLinkMarker } from "@/services/local-data-link/source-marker";
 import type { DataLinkMarkerUpdatedDetail } from "@/services/local-data-link/sync-diagram-source";
 
@@ -84,6 +85,7 @@ export interface AppShellContext {
   svg: Ref<string>;
   error: Ref<string>;
   isRendering: Ref<boolean>;
+  engineDownload: Ref<EngineDownloadProgress | null>;
   renderedOnlineSite: Ref<string>;
   isValidating: Ref<boolean>;
   syntaxResult: Ref<import("@/utils/plantuml-syntax").SyntaxCheckResult | null>;
@@ -255,6 +257,7 @@ export function useAppShell(): AppShellContext {
     svg,
     error,
     isRendering,
+    engineDownload,
     renderedOnlineSite,
     renderDiagram,
     renderOnlineOnce,
@@ -703,8 +706,12 @@ export function useAppShell(): AppShellContext {
     }
     void openSampleFromLocation();
     void initializeIncomingSources();
-    void bootEngine().finally(scheduleEngineWarmup);
-    void loadSampleLibrary().catch(() => undefined);
+    // Сначала движок диаграммы на экране: остальное не должно отбирать у него сеть.
+    void bootEngine().finally(() => {
+      scheduleEngineWarmup();
+      releaseSampleLibrary();
+      void loadSampleLibrary().catch(() => undefined);
+    });
     void handleShareLinkOnBoot();
     void dataLink.openFromHash();
     void libraryLink.openFromLocation();
@@ -733,6 +740,7 @@ export function useAppShell(): AppShellContext {
     svg,
     error,
     isRendering,
+    engineDownload,
     renderedOnlineSite,
     isValidating,
     syntaxResult,

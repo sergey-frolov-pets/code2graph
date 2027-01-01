@@ -36,7 +36,6 @@ export const wiremarkLanguageModule: DiagramLanguageModule = {
   openFileKey: "editor.openWiremark",
   saveFileKey: "editor.saveWiremark",
   placeholderKey: "editor.placeholderWiremark",
-  engineNotReadyKey: "app.engineNotReady",
   detectPriority: 10,
   isFallbackFormat: false,
   supportsSyntaxHighlight: true,

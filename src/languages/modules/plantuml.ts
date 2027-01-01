@@ -35,7 +35,6 @@ export const plantumlLanguageModule: DiagramLanguageModule = {
   openFileKey: "editor.openPuml",
   saveFileKey: "app.savePuml",
   placeholderKey: "editor.placeholder",
-  engineNotReadyKey: "app.engineNotReady",
   detectPriority: 30,
   isFallbackFormat: true,
   supportsSyntaxHighlight: true,
