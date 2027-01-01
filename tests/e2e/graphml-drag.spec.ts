@@ -21,7 +21,7 @@ async function drag(page: Page, target: Locator, dx: number, dy: number): Promis
   await page.mouse.up();
 }
 
-test.describe("GraphML node drag", () => {
+test.describe("GraphML drag", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/#/app");
     await selectToolbarSample(page, "graphml", "flow");
@@ -36,7 +36,10 @@ test.describe("GraphML node drag", () => {
     const target = node(page, id ?? "");
     const before = await center(target);
 
+    // Alt отключает притяжку к соседям и сетке.
+    await page.keyboard.down("Alt");
     await drag(page, target, 90, 40);
+    await page.keyboard.up("Alt");
 
     await expect(editor).not.toHaveValue(original);
     await expect(page.locator(".preview-content [transform^='translate']")).toHaveCount(0);
@@ -69,5 +72,26 @@ test.describe("GraphML node drag", () => {
     await drag(page, target, 60, 30);
     await expect(editor).toHaveValue(original);
     expect(Math.abs((await center(target)).x - from.x - 60)).toBeLessThan(3);
+  });
+
+  test("bends an edge, moves its end and its label, removes the bend", async ({ page }) => {
+    const editor = page.locator(".code-editor__textarea");
+    const edge = page.locator('.preview-content .graphml-edge[data-edge-index="0"]');
+    const line = edge.locator(".graphml-edge-hit");
+
+    await drag(page, line, 0, 70);
+    await expect(editor).toHaveValue(/<data key="via">/);
+    await expect(edge).toHaveClass(/is-selected/);
+    await expect(page.locator("[data-edge-handle]")).toHaveCount(3);
+
+    await drag(page, page.locator('[data-edge-handle="from"]'), -40, 30);
+    await expect(editor).toHaveValue(/<data key="sourceAnchor">/);
+
+    await drag(page, edge.locator("text"), 20, -60);
+    await expect(editor).toHaveValue(/<data key="labelAt">/);
+
+    await page.locator('[data-edge-handle="0"]').dblclick();
+    await expect(editor).not.toHaveValue(/<data key="via">/);
+    await expect(page.locator("[data-edge-handle]")).toHaveCount(2);
   });
 });

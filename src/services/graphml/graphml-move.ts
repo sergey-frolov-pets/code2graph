@@ -1,6 +1,6 @@
-import type dagre from "dagre";
-import { hasAbsoluteGeometry, layoutAbsolute, layoutGraph } from "@/services/graphml/graphml-layout";
+import { hasAbsoluteGeometry } from "@/services/graphml/graphml-layout";
 import { escapeXml, parseGraphml } from "@/services/graphml/graphml-parser";
+import { hasOwnRoute, placeGraph } from "@/services/graphml/graphml-routing";
 import {
   applySourceEdits,
   childrenNamed,
@@ -12,11 +12,18 @@ import {
   type SourceElement,
 } from "@/services/graphml/graphml-source-tree";
 import {
+  AUTO_ROUTE,
   HEIGHT_ATTR_NAME,
-  HIDDEN_FLAG,
+  LABEL_AT_ATTR_NAME,
+  ROUTE_ATTR_NAME,
+  SOURCE_ANCHOR_ATTR_NAME,
+  TARGET_ANCHOR_ATTR_NAME,
+  VIA_ATTR_NAME,
   WIDTH_ATTR_NAME,
   X_ATTR_NAME,
   Y_ATTR_NAME,
+  type GraphmlEdge,
+  type GraphmlEdgeAnchor,
   type GraphmlGeometry,
   type GraphmlNode,
   type ParsedGraphml,
@@ -28,7 +35,17 @@ const BENDS_ATTR_NAME = "bends";
 const IR_PAYLOAD_ATTR_NAME = "c2g_ir";
 const GEOMETRY_ATTRS = [X_ATTR_NAME, Y_ATTR_NAME, WIDTH_ATTR_NAME, HEIGHT_ATTR_NAME] as const;
 type GeometryAttr = (typeof GEOMETRY_ATTRS)[number];
+/** Ключи ручной трассы. Имена совпадают с константами `graphml-types`. */
+const EDGE_ATTRS = [
+  VIA_ATTR_NAME,
+  SOURCE_ANCHOR_ATTR_NAME,
+  TARGET_ANCHOR_ATTR_NAME,
+  LABEL_AT_ATTR_NAME,
+  ROUTE_ATTR_NAME,
+] as const;
+type EdgeAttr = (typeof EDGE_ATTRS)[number];
 const COORDINATE_PRECISION = 100;
+const ANCHOR_PRECISION = 10_000;
 
 interface SourceGraph {
   root: SourceElement;
@@ -140,7 +157,7 @@ function shiftNode(source: string, graph: SourceGraph, node: SourceElement, delt
 }
 
 /** Узел и всё, что лежит внутри него. */
-function subtreeIds(nodes: GraphmlNode[], rootId: string): Set<string> {
+export function subtreeIds(nodes: GraphmlNode[], rootId: string): Set<string> {
   const ids = new Set([rootId]);
   for (const node of nodes) {
     if (node.parentId && ids.has(node.parentId)) {
@@ -190,113 +207,6 @@ function shiftInnerBends(
   });
 }
 
-interface RoutePosition {
-  ratio: number;
-  offset: PolyPoint;
-}
-
-function segmentLengths(points: PolyPoint[]): number[] {
-  return points.slice(1).map((point, index) => {
-    const start = points[index] ?? point;
-    return Math.hypot(point.x - start.x, point.y - start.y);
-  });
-}
-
-function nearestOnRoute(points: PolyPoint[], target: PolyPoint): RoutePosition {
-  const lengths = segmentLengths(points);
-  const total = lengths.reduce((sum, length) => sum + length, 0);
-  let passed = 0;
-  let best: RoutePosition = { ratio: 0, offset: { x: 0, y: 0 } };
-  let bestDistance = Number.POSITIVE_INFINITY;
-  lengths.forEach((length, index) => {
-    const start = points[index];
-    const end = points[index + 1];
-    if (start && end && length > 0) {
-      const dot = (target.x - start.x) * (end.x - start.x) + (target.y - start.y) * (end.y - start.y);
-      const t = Math.min(1, Math.max(0, dot / (length * length)));
-      const offset = {
-        x: target.x - (start.x + (end.x - start.x) * t),
-        y: target.y - (start.y + (end.y - start.y) * t),
-      };
-      const distance = Math.hypot(offset.x, offset.y);
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = { ratio: (passed + length * t) / total, offset };
-      }
-    }
-    passed += length;
-  });
-  return best;
-}
-
-function pointOnRoute(points: PolyPoint[], ratio: number): PolyPoint {
-  const lengths = segmentLengths(points);
-  let rest = ratio * lengths.reduce((sum, length) => sum + length, 0);
-  for (const [index, length] of lengths.entries()) {
-    const start = points[index];
-    const end = points[index + 1];
-    if (start && end && length > 0 && (rest <= length || index === lengths.length - 1)) {
-      const t = Math.min(1, rest / length);
-      return { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
-    }
-    rest -= length;
-  }
-  return points[0] ?? { x: 0, y: 0 };
-}
-
-interface RoutedEdge {
-  points?: PolyPoint[];
-  labelPoint?: PolyPoint;
-}
-
-function routedEdge(
-  layout: dagre.graphlib.Graph,
-  edge: ParsedGraphml["edges"][number],
-  index: number,
-): RoutedEdge | undefined {
-  return layout.edge({ v: edge.source, w: edge.target, name: `e${index}` }) as RoutedEdge | undefined;
-}
-
-/** yEd хранит подпись от начала линии. Возвращаем её на то же место новой линии. */
-function followEdgeLabels(before: ParsedGraphml, source: string, moved: Set<string>): string {
-  const after = parseGraphml(source);
-  const graph = readSourceGraph(source);
-  if (!graph) {
-    return source;
-  }
-
-  const oldLayout = layoutAbsolute(before);
-  const newLayout = layoutAbsolute(after);
-  const edits = before.edges.flatMap((edge, index) => {
-    const box = edge.labelBox;
-    const element = graph.edges[index];
-    if (!box || !element || moved.has(edge.source) === moved.has(edge.target)) {
-      return [];
-    }
-
-    const oldRoute = routedEdge(oldLayout, edge, index);
-    const newRoute = routedEdge(newLayout, edge, index);
-    const start = newRoute?.points?.[0];
-    const label = descendantsNamed(element, "EdgeLabel").find(
-      (item) =>
-        item.attributes.get("visible")?.value !== HIDDEN_FLAG && elementText(source, item),
-    );
-    const x = label?.attributes.get("x");
-    const y = label?.attributes.get("y");
-    if (!oldRoute?.points || !oldRoute.labelPoint || !newRoute?.points || !start || !x || !y) {
-      return [];
-    }
-
-    const position = nearestOnRoute(oldRoute.points, oldRoute.labelPoint);
-    const anchor = pointOnRoute(newRoute.points, position.ratio);
-    return [
-      replaceAttribute(x, anchor.x + position.offset.x - start.x - box.width / 2),
-      replaceAttribute(y, anchor.y + position.offset.y - start.y - box.height / 2),
-    ];
-  });
-  return applySourceEdits(source, edits);
-}
-
 function lineIndent(source: string, position: number): string | undefined {
   const lineStart = source.lastIndexOf("\n", position - 1) + 1;
   const indent = source.slice(lineStart, position);
@@ -306,6 +216,29 @@ function lineIndent(source: string, position: number): string | undefined {
 /** Вставка строкой с тем же отступом, а в однострочном файле — без переноса. */
 function onOwnLines(items: string[], indent: string | undefined): string {
   return items.map((item) => (indent === undefined ? item : `\n${indent}${item}`)).join("");
+}
+
+/** Дописывает `data` в узел или связь после уже имеющихся. */
+function appendData(source: string, element: SourceElement, items: string[]): SourceEdit {
+  const ownIndent = lineIndent(source, element.start);
+  const innerIndent = ownIndent === undefined ? undefined : `${ownIndent}  `;
+  if (element.selfClosing) {
+    return {
+      start: element.end - 2,
+      end: element.end,
+      text: `>${onOwnLines(items, innerIndent)}${onOwnLines([`</${element.name}>`], ownIndent)}`,
+    };
+  }
+
+  const at = childrenNamed(element, "data").pop()?.end ?? element.openEnd;
+  const firstChild = element.children[0];
+  const isBlank = !firstChild && !source.slice(at, element.closeStart).trim();
+  const closing = isBlank ? onOwnLines([""], ownIndent) : "";
+  return {
+    start: at,
+    end: isBlank ? element.closeStart : at,
+    text: `${onOwnLines(items, firstChild ? lineIndent(source, firstChild.start) : innerIndent)}${closing}`,
+  };
 }
 
 function pinNode(
@@ -355,43 +288,27 @@ function pinNode(
     return edits;
   }
 
-  const nodeIndent = lineIndent(source, node.start);
-  if (node.selfClosing) {
-    const innerIndent = nodeIndent === undefined ? undefined : `${nodeIndent}  `;
-    edits.push({
-      start: node.end - 2,
-      end: node.end,
-      text: `>${onOwnLines(added, innerIndent)}${onOwnLines(["</node>"], nodeIndent)}`,
-    });
-    return edits;
-  }
-
-  const lastData = childrenNamed(node, "data").pop();
-  const at = lastData?.end ?? node.openEnd;
-  const firstChild = node.children[0];
-  const indent = firstChild
-    ? lineIndent(source, firstChild.start)
-    : nodeIndent === undefined ? undefined : `${nodeIndent}  `;
-  const isBlank = !firstChild && !source.slice(at, node.closeStart).trim();
-  const closing = isBlank ? onOwnLines([""], nodeIndent) : "";
-  edits.push({
-    start: at,
-    end: isBlank ? node.closeStart : at,
-    text: `${onOwnLines(added, indent)}${closing}`,
-  });
+  edits.push(appendData(source, node, added));
   return edits;
 }
 
-function geometryKeys(graph: SourceGraph): { keys: Record<GeometryAttr, string>; declarations: string[] } {
+/** Ключи `data` по именам. Недостающие объявляются рядом с остальными. */
+function declareKeys<Name extends string>(
+  source: string,
+  graph: SourceGraph,
+  scope: "node" | "edge",
+  type: "double" | "string",
+  names: readonly Name[],
+): { keys: Record<Name, string>; edits: SourceEdit[] } {
   const keyElements = childrenNamed(graph.root, "key");
   const usedIds = new Set(keyElements.map((key) => key.attributes.get("id")?.value));
   const declarations: string[] = [];
-  const keys = {} as Record<GeometryAttr, string>;
-  for (const name of GEOMETRY_ATTRS) {
+  const keys = {} as Record<Name, string>;
+  for (const name of names) {
     const existing = keyElements.find(
       (key) =>
         key.attributes.get("attr.name")?.value === name
-        && ["node", "all", undefined].includes(key.attributes.get("for")?.value),
+        && [scope, "all", undefined].includes(key.attributes.get("for")?.value),
     )?.attributes.get("id")?.value;
     if (existing) {
       keys[name] = existing;
@@ -403,9 +320,60 @@ function geometryKeys(graph: SourceGraph): { keys: Record<GeometryAttr, string>;
     }
     usedIds.add(id);
     keys[name] = id;
-    declarations.push(`<key id="${id}" for="node" attr.name="${name}" attr.type="double"/>`);
+    declarations.push(`<key id="${id}" for="${scope}" attr.name="${name}" attr.type="${type}"/>`);
   }
-  return { keys, declarations };
+  if (declarations.length === 0) {
+    return { keys, edits: [] };
+  }
+  const lastKey = keyElements.pop();
+  const at = lastKey?.end ?? graph.root.openEnd;
+  const indent = lineIndent(source, (lastKey ?? graph.graph).start);
+  return { keys, edits: [{ start: at, end: at, text: onOwnLines(declarations, indent) }] };
+}
+
+/** `null` убирает значение. */
+type EdgeData = Partial<Record<EdgeAttr, string | null>>;
+
+function writeEdgeData(source: string, graph: SourceGraph, changes: Map<number, EdgeData>): SourceEdit[] {
+  const names = EDGE_ATTRS.filter((name) => [...changes.values()].some((data) => data[name]));
+  const { keys, edits } = declareKeys(source, graph, "edge", "string", names);
+  for (const [index, values] of changes) {
+    const element = graph.edges[index];
+    if (!element) {
+      continue;
+    }
+    const added: string[] = [];
+    for (const name of EDGE_ATTRS) {
+      const value = values[name];
+      const data = dataNamed(graph, element, name);
+      if (value === undefined) {
+        continue;
+      }
+      if (value === null) {
+        if (data) {
+          const indent = lineIndent(source, data.start);
+          edits.push({
+            start: data.start - (indent === undefined ? 0 : indent.length + 1),
+            end: data.end,
+            text: "",
+          });
+        }
+      } else if (data && !data.selfClosing) {
+        edits.push(replaceText(data, value));
+      } else {
+        const markup = `<data key="${escapeXml(keys[name])}">${value}</data>`;
+        if (data) {
+          edits.push({ start: data.start, end: data.end, text: markup });
+        } else {
+          added.push(markup);
+        }
+      }
+    }
+    if (added.length > 0) {
+      edits.push(appendData(source, element, added));
+    }
+  }
+  return edits;
 }
 
 /**
@@ -418,29 +386,8 @@ function pinAutoLayout(source: string, parsed: ParsedGraphml): string | null {
     return null;
   }
 
-  const layout = layoutGraph(parsed, parsed.direction);
-  const boxes = new Map<string, GraphmlGeometry>();
-  for (const node of parsed.nodes) {
-    const placed = layout.node(node.id);
-    boxes.set(node.id, {
-      x: placed.x - placed.width / 2,
-      y: placed.y - placed.height / 2,
-      width: placed.width,
-      height: placed.height,
-    });
-  }
-
-  const { keys, declarations } = geometryKeys(graph);
-  const edits: SourceEdit[] = [];
-  if (declarations.length > 0) {
-    const lastKey = childrenNamed(graph.root, "key").pop();
-    const at = lastKey?.end ?? graph.root.openEnd;
-    edits.push({
-      start: at,
-      end: at,
-      text: onOwnLines(declarations, lineIndent(source, (lastKey ?? graph.graph).start)),
-    });
-  }
+  const boxes = new Map(placeGraph(parsed).nodes.map((node) => [node.id, node.geometry]));
+  const { keys, edits } = declareKeys(source, graph, "node", "double", GEOMETRY_ATTRS);
   for (const node of parsed.nodes) {
     const element = graph.nodes.get(node.id);
     const box = boxes.get(node.id);
@@ -492,6 +439,105 @@ function syncIrPayload(source: string, moved: Set<string>): string {
   return applySourceEdits(source, [replaceText(data, escapeXml(JSON.stringify(payload)))]);
 }
 
+interface EditableSource {
+  source: string;
+  parsed: ParsedGraphml;
+  graph: SourceGraph;
+}
+
+/** Исходник, где у каждого узла уже есть координаты. */
+function openForEdit(source: string): EditableSource | null {
+  const parsed = parseGraphml(source);
+  const pinned = hasAbsoluteGeometry(parsed) ? source : pinAutoLayout(source, parsed);
+  const graph = pinned === null ? undefined : readSourceGraph(pinned);
+  return pinned !== null && graph
+    ? { source: pinned, parsed: pinned === source ? parsed : parseGraphml(pinned), graph }
+    : null;
+}
+
+function formatPoints(points: PolyPoint[]): string {
+  return points.map((point) => `${formatCoordinate(point.x)},${formatCoordinate(point.y)}`).join(" ");
+}
+
+/** Изгибы и подписи, поставленные вручную, едут за узлами. Авторская трасса уступает автоматической. */
+export function followNodes(edge: GraphmlEdge, moved: Set<string>, delta: PolyPoint): GraphmlEdge {
+  const movesSource = moved.has(edge.source);
+  const movesTarget = moved.has(edge.target);
+  if (!movesSource && !movesTarget) {
+    return edge;
+  }
+  const shift = (point: PolyPoint): PolyPoint => ({ x: point.x + delta.x, y: point.y + delta.y });
+  return {
+    ...edge,
+    via: edge.via?.map(shift),
+    labelAt: edge.labelAt && shift(edge.labelAt),
+    ...(movesSource && movesTarget
+      ? {}
+      : { bends: undefined, sourceOffset: undefined, targetOffset: undefined }),
+  };
+}
+
+function edgesAfterMove(parsed: ParsedGraphml, moved: Set<string>, delta: PolyPoint): Map<number, EdgeData> {
+  const changes = new Map<number, EdgeData>();
+  for (const [index, edge] of parsed.edges.entries()) {
+    const next = followNodes(edge, moved, delta);
+    const data: EdgeData = {
+      ...(next.via ? { via: formatPoints(next.via) } : {}),
+      ...(next.labelAt ? { labelAt: formatPoints([next.labelAt]) } : {}),
+      ...(hasOwnRoute(edge) && !hasOwnRoute(next) ? { route: AUTO_ROUTE } : {}),
+    };
+    if (next !== edge && Object.keys(data).length > 0) {
+      changes.set(index, data);
+    }
+  }
+  return changes;
+}
+
+function editEdge(
+  source: string,
+  index: number,
+  change: (edge: GraphmlEdge) => EdgeData,
+): string | null {
+  try {
+    const open = openForEdit(source);
+    const edge = open?.parsed.edges[index];
+    if (!open || !edge) {
+      return null;
+    }
+    const next = applySourceEdits(
+      open.source,
+      writeEdgeData(open.source, open.graph, new Map([[index, change(edge)]])),
+    );
+    return next === source ? null : next;
+  } catch {
+    return null;
+  }
+}
+
+export interface EdgeRouteChange {
+  via: PolyPoint[];
+  sourceAnchor?: GraphmlEdgeAnchor;
+  targetAnchor?: GraphmlEdgeAnchor;
+}
+
+function formatAnchor(anchor: GraphmlEdgeAnchor): string {
+  return `${anchor.side} ${Math.round(anchor.ratio * ANCHOR_PRECISION) / ANCHOR_PRECISION}`;
+}
+
+/** Записывает изгибы и закреплённые концы связи. Номер связи — как в `ParsedGraphml.edges`. */
+export function routeGraphmlEdge(source: string, index: number, route: EdgeRouteChange): string | null {
+  return editEdge(source, index, (edge) => ({
+    via: route.via.length > 0 ? formatPoints(route.via) : null,
+    ...(route.sourceAnchor ? { sourceAnchor: formatAnchor(route.sourceAnchor) } : {}),
+    ...(route.targetAnchor ? { targetAnchor: formatAnchor(route.targetAnchor) } : {}),
+    ...(hasOwnRoute(edge) ? { route: AUTO_ROUTE } : {}),
+  }));
+}
+
+export function moveGraphmlEdgeLabel(source: string, index: number, center: PolyPoint): string | null {
+  return editEdge(source, index, () => ({ labelAt: formatPoints([center]) }));
+}
+
 /**
  * Сдвигает узел вместе с вложенными и возвращает новый исходник GraphML.
  * `null` — исходник не разбирается, такого узла нет или сдвиг нулевой.
@@ -506,33 +552,20 @@ export function moveGraphmlNode(source: string, nodeId: string, delta: PolyPoint
   }
 
   try {
-    let parsed = parseGraphml(source);
-    if (!parsed.nodes.some((node) => node.id === nodeId)) {
+    const open = openForEdit(source);
+    const element = open?.graph.nodes.get(nodeId);
+    if (!open || !element) {
       return null;
     }
 
-    let current = source;
-    if (!hasAbsoluteGeometry(parsed)) {
-      const pinned = pinAutoLayout(source, parsed);
-      if (pinned === null) {
-        return null;
-      }
-      current = pinned;
-      parsed = parseGraphml(current);
-    }
-
-    const graph = readSourceGraph(current);
-    const element = graph?.nodes.get(nodeId);
-    if (!graph || !element) {
-      return null;
-    }
-
+    const { source: current, parsed, graph } = open;
     const moved = subtreeIds(parsed.nodes, nodeId);
     const shifted = applySourceEdits(current, [
       ...shiftNode(current, graph, element, shift),
       ...shiftInnerBends(current, parsed, graph, moved, shift),
+      ...writeEdgeData(current, graph, edgesAfterMove(parsed, moved, shift)),
     ]);
-    return syncIrPayload(followEdgeLabels(parsed, shifted, moved), moved);
+    return syncIrPayload(shifted, moved);
   } catch {
     return null;
   }

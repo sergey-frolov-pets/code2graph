@@ -24,7 +24,6 @@ export const SEGMENT_PARALLEL_EPSILON = 1e-9;
 export const ELLIPSE_BOUNDARY_EPSILON = 0.0001;
 export const MIN_NODE_EXTENT = 1;
 export const MIN_SEGMENT_LENGTH = 1;
-export const PARALLEL_EDGE_GAP = 18;
 export const DASHED_STROKE_PATTERN = "6 4";
 export const LABEL_ATTR_NAMES = ["label", "nodeLabel", "edgeLabel"] as const;
 export const SHAPE_ATTR_NAME = "shape";
@@ -32,6 +31,16 @@ export const STYLE_ATTR_NAME = "style";
 export const FILL_ATTR_NAME = "fill";
 export const STROKE_ATTR_NAME = "stroke";
 export const COLOR_ATTR_NAME = "color";
+/** Ручные изгибы связи: "x,y x,y" в координатах диаграммы, трасса проходит через них. */
+export const VIA_ATTR_NAME = "via";
+/** Закреплённый конец связи: грань узла и доля её длины, например "bottom 0.5". */
+export const SOURCE_ANCHOR_ATTR_NAME = "sourceAnchor";
+export const TARGET_ANCHOR_ATTR_NAME = "targetAnchor";
+/** Центр подписи связи, поставленный вручную: "x,y" в координатах диаграммы. */
+export const LABEL_AT_ATTR_NAME = "labelAt";
+/** `auto` — трассу из файла заменяет автоматическая: узел связи уже двигали. */
+export const ROUTE_ATTR_NAME = "route";
+export const AUTO_ROUTE = "auto";
 export const X_ATTR_NAME = "x";
 export const Y_ATTR_NAME = "y";
 export const WIDTH_ATTR_NAME = "width";
@@ -60,6 +69,11 @@ export const NON_LABEL_ATTRS = new Set([
   "sourceLabel",
   "targetLabel",
   "c2g_ir",
+  VIA_ATTR_NAME,
+  SOURCE_ANCHOR_ATTR_NAME,
+  TARGET_ANCHOR_ATTR_NAME,
+  LABEL_AT_ATTR_NAME,
+  ROUTE_ATTR_NAME,
 ]);
 export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const HEX_ALPHA_PATTERN = /^#([0-9a-fA-F]{8})$/;
@@ -167,6 +181,14 @@ export interface GraphmlNode {
   headerHeight?: number;
 }
 
+export const ANCHOR_SIDES = ["top", "right", "bottom", "left"] as const;
+
+export interface GraphmlEdgeAnchor {
+  side: (typeof ANCHOR_SIDES)[number];
+  /** 0…1 вдоль грани, слева направо или сверху вниз. */
+  ratio: number;
+}
+
 export interface GraphmlEdge {
   source: string;
   target: string;
@@ -179,6 +201,10 @@ export interface GraphmlEdge {
   targetOffset?: PolyPoint;
   labelAnchor?: GraphmlEdgeLabelAnchor;
   labelBox?: GraphmlEdgeLabelBox;
+  via?: PolyPoint[];
+  sourceAnchor?: GraphmlEdgeAnchor;
+  targetAnchor?: GraphmlEdgeAnchor;
+  labelAt?: PolyPoint;
 }
 
 export interface ParsedGraphml {
@@ -224,6 +250,7 @@ export interface PlacedEdgeLabel {
 }
 
 export interface EdgeLayout {
+  index: number;
   source: string;
   target: string;
   label?: string;
@@ -233,4 +260,6 @@ export interface EdgeLayout {
   points: PolyPoint[];
   labelPoint?: PolyPoint;
   labelPinned: boolean;
+  /** Ломаная автоматической трассы: углы скругляются. */
+  rounded: boolean;
 }

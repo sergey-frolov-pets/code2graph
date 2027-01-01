@@ -40,8 +40,50 @@
   cursor: move;
 }
 
+.preview-viewport.is-node-move .graphml-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .preview-viewport.is-node-move .graphml-edge-hit {
+    stroke-width: 28;
+  }
+}
+
+.preview-viewport.is-node-move .graphml-edge :is(rect, text) {
+  cursor: move;
+}
+
+.graphml-edge.is-selected > path:first-child {
+  stroke: #0969da;
+  stroke-width: 3.2;
+}
+
+.graphml-edge-handle {
+  fill: #ffffff;
+  stroke: #0969da;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.graphml-edge-handle-hit {
+  fill: transparent;
+  cursor: grab;
+}
+
+.graphml-guide {
+  stroke: #0969da;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
 .preview-viewport.is-dragging,
-.preview-viewport.is-dragging :is(.graphml-node, .graphml-group) {
+.preview-viewport.is-dragging svg * {
   cursor: grabbing;
 }
 

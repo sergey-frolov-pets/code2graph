@@ -3,10 +3,7 @@ import {
   buildEdgePath,
   formatCoord,
   groupLabelBox,
-  hasAbsoluteGeometry,
   labelBox,
-  layoutAbsolute,
-  layoutGraph,
   nodeLabelMetrics,
   noteFoldSize,
   placeEdgeLabels,
@@ -19,6 +16,8 @@ import {
   parseRankDirection,
   textColorForFill,
 } from "@/services/graphml/graphml-parser";
+import { layoutPlacedGraph, placeGraph } from "@/services/graphml/graphml-routing";
+import { LINK_CORNER, roundedPath } from "@/services/powermap-studio/layout/link";
 import { applyMarkedAspectFrame } from "@/utils/svg-aspect-frame";
 import {
   DASHED_STROKE_PATTERN,
@@ -45,6 +44,8 @@ import {
 
 export { parseGraphml };
 
+/** Толщина связи и стрелка — как в PowerMapper. */
+const EDGE_STROKE_WIDTH = 1.6;
 function markerId(color: string): string {
   return `graphml-arrow-${color.slice(1)}`;
 }
@@ -238,13 +239,14 @@ function renderGraphmlSvg(
       v: edge.source,
       w: edge.target,
       name: `e${index}`,
-    }) as { points?: PolyPoint[]; labelPoint?: PolyPoint; labelPinned?: boolean } | undefined;
+    }) as { points?: PolyPoint[]; labelPoint?: PolyPoint; labelPinned?: boolean; rounded?: boolean } | undefined;
     if (!layoutEdge?.points?.length) {
       return [];
     }
 
     const labelPoint = layoutEdge.labelPoint;
     return [{
+      index,
       source: edge.source,
       target: edge.target,
       label: edge.label,
@@ -259,6 +261,7 @@ function renderGraphmlSvg(
         ? { x: labelPoint.x + offsetX, y: labelPoint.y + offsetY }
         : undefined,
       labelPinned: layoutEdge.labelPinned ?? false,
+      rounded: layoutEdge.rounded ?? false,
     }];
   });
 
@@ -415,7 +418,9 @@ function renderGraphmlSvg(
 
   const edgeElements = edgeLayouts
     .map((edge, index) => {
-      const path = buildEdgePath(edge.points);
+      const path = edge.rounded
+        ? roundedPath(edge.points, LINK_CORNER)
+        : buildEdgePath(edge.points);
       const stroke = edge.color ?? colors.edgeStroke;
       const marker = edge.directed
         ? ` marker-end="url(#${markerId(stroke)})"`
@@ -424,11 +429,11 @@ function renderGraphmlSvg(
       const label = placedLabels[index];
       const labelMarkup = label
         ? `<rect class="graphml-edge-label" x="${formatCoord(label.cx - label.width / 2)}" y="${formatCoord(label.cy - label.height / 2)}" width="${formatCoord(label.width)}" height="${formatCoord(label.height)}" rx="${NODE_RX}" fill="${colors.canvas}"/>
-  <text x="${formatCoord(label.cx)}" y="${formatCoord(label.cy)}" fill="${colors.textFill}" font-family="${FONT_FAMILY}" font-size="${EDGE_LABEL_FONT_SIZE}" text-anchor="middle" dominant-baseline="middle">${escapeXml(label.text)}</text>`
+  <text x="${formatCoord(label.cx)}" y="${formatCoord(label.cy)}" fill="${edge.rounded ? stroke : colors.textFill}" font-family="${FONT_FAMILY}" font-size="${EDGE_LABEL_FONT_SIZE}" text-anchor="middle" dominant-baseline="middle">${escapeXml(label.text)}</text>`
         : "";
 
-      return `<g class="graphml-edge" data-edge-source="${escapeXml(edge.source)}" data-edge-target="${escapeXml(edge.target)}">
-  <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${STROKE_WIDTH}"${dash}${marker}/>
+      return `<g class="graphml-edge" data-edge-index="${edge.index}" data-edge-source="${escapeXml(edge.source)}" data-edge-target="${escapeXml(edge.target)}">
+  <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${EDGE_STROKE_WIDTH}"${dash}${marker}/>
   ${labelMarkup}
 </g>`;
     })
@@ -436,13 +441,13 @@ function renderGraphmlSvg(
 
   const markerElements = [...markerColors]
     .map(
-      (color) => `<marker id="${markerId(color)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="${color}"/>
+      (color) => `<marker id="${markerId(color)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 8 4 L 0 8 z" fill="${color}"/>
     </marker>`,
     )
     .join("\n");
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${formatCoord(width)}" height="${formatCoord(height)}" viewBox="0 0 ${formatCoord(width)} ${formatCoord(height)}" role="img">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${formatCoord(width)}" height="${formatCoord(height)}" viewBox="0 0 ${formatCoord(width)} ${formatCoord(height)}" data-graph-origin="${formatCoord(offsetX + shiftX)} ${formatCoord(offsetY + shiftY)}" role="img">
   <defs>
     ${gradientElements}
     ${markerElements}
@@ -458,11 +463,9 @@ export async function renderGraphmlToSvg(
   options: { dark?: boolean; direction?: GraphmlRankDirection } = {},
 ): Promise<string> {
   const graph = parseGraphml(source);
-  const dagreGraph = hasAbsoluteGeometry(graph)
-    ? layoutAbsolute(graph)
-    : layoutGraph(graph, parseRankDirection(options.direction ?? graph.direction));
+  const placed = placeGraph(graph, parseRankDirection(options.direction ?? graph.direction));
   return applyMarkedAspectFrame(
     source,
-    renderGraphmlSvg(graph, dagreGraph, Boolean(options.dark)),
+    renderGraphmlSvg(placed, layoutPlacedGraph(placed), Boolean(options.dark)),
   );
 }

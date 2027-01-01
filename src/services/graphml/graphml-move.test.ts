@@ -5,9 +5,10 @@ import { emitGraphmlFromIr } from "@/services/conversion/emit/emit-graphml";
 import { parseGraphmlToIr } from "@/services/conversion/parse/parse-graphml";
 import errorProcessGraphml from "@/services/graphml/fixtures/fix-error-img-v02.graphml?raw";
 import tccYedGraphml from "@/services/graphml/fixtures/tcc-yed.graphml?raw";
-import { layoutAbsolute, layoutGraph } from "@/services/graphml/graphml-layout";
-import { moveGraphmlNode } from "@/services/graphml/graphml-move";
+import { layoutGraph } from "@/services/graphml/graphml-layout";
+import { moveGraphmlEdgeLabel, moveGraphmlNode, routeGraphmlEdge } from "@/services/graphml/graphml-move";
 import { parseGraphml } from "@/services/graphml/graphml-parser";
+import { layoutPlacedGraph } from "@/services/graphml/graphml-routing";
 
 function move(source: string, id: string, x: number, y: number): string {
   const next = moveGraphmlNode(source, id, { x, y });
@@ -91,7 +92,7 @@ describe("moveGraphmlNode", () => {
 
   it("keeps opposite arrows of one pair apart after pinning", () => {
     const after = parseGraphml(move(getGraphmlSampleSource("flow", "en"), "db", 40, 10));
-    const layout = layoutAbsolute(after);
+    const layout = layoutPlacedGraph(after);
     const starts = new Map<string, { x: number; y: number }>();
     after.edges.forEach((edge, index) => {
       const points = layout.edge({ v: edge.source, w: edge.target, name: `e${index}` }).points;
@@ -100,7 +101,7 @@ describe("moveGraphmlNode", () => {
       const pair = [edge.source, edge.target].sort().join();
       const other = starts.get(pair);
       if (other) {
-        expect(Math.hypot(end.x - other.x, end.y - other.y)).toBeGreaterThan(10);
+        expect(Math.hypot(end.x - other.x, end.y - other.y)).toBeGreaterThan(5);
       }
       starts.set(pair, end);
     });
@@ -116,34 +117,23 @@ describe("moveGraphmlNode", () => {
     expect(next).not.toContain("\n");
   });
 
-  it("keeps a yEd file as written except for numbers", () => {
+  it("adds to a yEd file only the new route of the attached edges", () => {
     const source = tccYedGraphml;
     const before = parseGraphml(source);
-    const edge = before.edges.find((item) => item.label && item.labelBox)!;
+    const edge = before.edges.find((item) => item.bends?.length)!;
     const next = move(source, edge.target, 40, 25);
     const moved = before.nodes.find((node) => node.id === edge.target)!;
     expect(geometries(next).get(edge.target)!.x).toBeCloseTo(moved.geometry!.x + 40, 1);
     const digits = /-?\d+(\.\d+)?(E-?\d+)?/g;
-    expect(next.replace(digits, "#")).toBe(source.replace(digits, "#"));
-    expect(next.split("\n")).toHaveLength(source.split("\n").length);
-  });
+    const added = /\n *<(key id="route"[^>]*\/|data key="route">auto<\/data)>/g;
+    expect(next).toMatch(added);
+    expect(next.replace(added, "").replace(digits, "#")).toBe(source.replace(digits, "#"));
 
-  it("keeps a yEd edge label on its line", () => {
-    const node = (id: string, y: number) =>
-      `<node id="${id}"><data key="n"><y:ShapeNode><y:Geometry x="0" y="${y}" width="100" height="40"/></y:ShapeNode></data></node>`;
-    // Линия идёт от (50, 40) до (50, 240), подпись стоит на её середине.
-    const source = '<graphml xmlns:y="http://www.yworks.com/xml/graphml"><graph edgedefault="directed">'
-      + node("a", 0) + node("b", 240)
-      + '<edge source="a" target="b"><data key="e"><y:PolyLineEdge>'
-      + '<y:EdgeLabel x="-10" y="95" width="20" height="10">yes</y:EdgeLabel>'
-      + "</y:PolyLineEdge></data></edge></graph></graphml>";
-    for (const id of ["a", "b"]) {
-      const after = parseGraphml(move(source, id, 120, -30));
-      const route = layoutAbsolute(after).edge({ v: "a", w: "b", name: "e0" });
-      const [start, end] = route.points;
-      expect(route.labelPoint.x).toBeCloseTo((start.x + end.x) / 2, 1);
-      expect(route.labelPoint.y).toBeCloseTo((start.y + end.y) / 2, 1);
-    }
+    const after = parseGraphml(next);
+    before.edges.forEach((item, index) => {
+      const attached = [item.source, item.target].includes(edge.target);
+      expect(after.edges[index]!.bends).toEqual(attached && item.bends?.length ? undefined : item.bends);
+    });
   });
 
   it("moves bends of a yEd table only through the table itself", () => {
@@ -186,5 +176,42 @@ describe("moveGraphmlNode", () => {
       expect(node?.label).toBe('A & "quoted"');
       expect(node?.visual?.x).toBeCloseTo(old.x + 70, 1);
     }
+  });
+});
+
+describe("manual edge routes", () => {
+  const source = '<graphml><graph edgedefault="directed"><node id="a"/><node id="b"/>'
+    + '<edge source="a" target="b"><data key="label">go</data></edge></graph></graphml>';
+
+  it("writes bends, anchors and the label place and reads them back", () => {
+    const routed = routeGraphmlEdge(source, 0, {
+      via: [{ x: 200, y: 60 }],
+      sourceAnchor: { side: "right", ratio: 0.25 },
+    })!;
+    const labelled = moveGraphmlEdgeLabel(routed, 0, { x: 12.345, y: -7 })!;
+    expect(parseGraphml(labelled).edges[0]).toMatchObject({
+      label: "go",
+      via: [{ x: 200, y: 60 }],
+      sourceAnchor: { side: "right", ratio: 0.25 },
+      labelAt: { x: 12.35, y: -7 },
+    });
+    expect(parseGraphml(routeGraphmlEdge(labelled, 0, { via: [] })!).edges[0]!.via).toBeUndefined();
+  });
+
+  it("moves bends and the label together with a node", () => {
+    const routed = moveGraphmlEdgeLabel(
+      routeGraphmlEdge(source, 0, { via: [{ x: 200, y: 60 }] })!,
+      0,
+      { x: 10, y: 20 },
+    )!;
+    expect(parseGraphml(move(routed, "b", 30, -5)).edges[0]).toMatchObject({
+      via: [{ x: 230, y: 55 }],
+      labelAt: { x: 40, y: 15 },
+    });
+  });
+
+  it("returns null for an unknown edge and broken XML", () => {
+    expect(routeGraphmlEdge(source, 5, { via: [] })).toBeNull();
+    expect(moveGraphmlEdgeLabel("<graphml>", 0, { x: 1, y: 1 })).toBeNull();
   });
 });

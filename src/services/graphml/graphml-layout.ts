@@ -27,7 +27,6 @@ import {
   LIGHT_TEXT,
   MIN_NODE_EXTENT,
   MIN_SEGMENT_LENGTH,
-  PARALLEL_EDGE_GAP,
   NODE_HEIGHT,
   NODE_LABEL_EM_WIDTH,
   NODE_LABEL_FIT_STEPS,
@@ -392,7 +391,7 @@ function pointAlong(origin: PolyPoint, toward: PolyPoint, t: number): PolyPoint 
   };
 }
 
-function clipPolygon(port: PolyPoint, toward: PolyPoint, outline: PolyPoint[]): PolyPoint {
+export function clipPolygon(port: PolyPoint, toward: PolyPoint, outline: PolyPoint[]): PolyPoint {
   let nearest = 1;
   for (let index = 0; index < outline.length; index += 1) {
     const start = outline[index];
@@ -526,60 +525,6 @@ function routeAbsoluteEdge(
   return { points, labelPoint, labelPinned: Boolean(edge.label && edge.labelBox) };
 }
 
-/**
- * Связи одной пары узлов без своей трассы легли бы на одну прямую.
- * Разводим их поперёк линии. Трассы yEd приходят со своими точками и не меняются.
- */
-function spreadParallelEdges(
-  edges: GraphmlEdge[],
-  nodesById: Map<string, GraphmlNode>,
-): GraphmlEdge[] {
-  const bundles = new Map<string, number[]>();
-  for (const [index, edge] of edges.entries()) {
-    if (edge.source === edge.target || edge.bends?.length || edge.sourceOffset || edge.targetOffset) {
-      continue;
-    }
-    const pair = JSON.stringify([edge.source, edge.target].sort());
-    bundles.set(pair, [...(bundles.get(pair) ?? []), index]);
-  }
-
-  const result = [...edges];
-  for (const indexes of bundles.values()) {
-    const first = edges[indexes[0] ?? -1];
-    const source = first && nodesById.get(first.source);
-    const target = first && nodesById.get(first.target);
-    if (indexes.length < 2 || !source?.geometry || !target?.geometry) {
-      continue;
-    }
-
-    const from = nodeCenter(source);
-    const to = nodeCenter(target);
-    const length = Math.hypot(to.x - from.x, to.y - from.y);
-    if (length < MIN_SEGMENT_LENGTH) {
-      continue;
-    }
-    const extent = Math.min(
-      source.geometry.width,
-      source.geometry.height,
-      target.geometry.width,
-      target.geometry.height,
-    );
-    const gap = Math.min(PARALLEL_EDGE_GAP, extent / (indexes.length + 1));
-    for (const [lane, index] of indexes.entries()) {
-      const shift = (lane - (indexes.length - 1) / 2) * gap;
-      const offset = {
-        x: (-(to.y - from.y) / length) * shift,
-        y: ((to.x - from.x) / length) * shift,
-      };
-      const edge = edges[index];
-      if (edge) {
-        result[index] = { ...edge, sourceOffset: offset, targetOffset: offset };
-      }
-    }
-  }
-  return result;
-}
-
 export function layoutAbsolute(graph: ParsedGraphml): dagre.graphlib.Graph {
   const dagreGraph = new dagre.graphlib.Graph({ compound: true, multigraph: true });
   dagreGraph.setGraph({
@@ -606,7 +551,7 @@ export function layoutAbsolute(graph: ParsedGraphml): dagre.graphlib.Graph {
     }
   }
 
-  for (const [index, edge] of spreadParallelEdges(graph.edges, nodesById).entries()) {
+  for (const [index, edge] of graph.edges.entries()) {
     const source = nodesById.get(edge.source);
     const target = nodesById.get(edge.target);
     if (!source || !target) {
@@ -658,7 +603,7 @@ export function formatCoord(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
 
-function edgeLabelSize(text: string): { width: number; height: number } {
+export function edgeLabelSize(text: string): { width: number; height: number } {
   return {
     width: text.length * EDGE_LABEL_CHAR_WIDTH + EDGE_LABEL_PAD_X * 2,
     height: EDGE_LABEL_LINE_HEIGHT,

@@ -10,9 +10,10 @@ import PanelDualScreenButton from "@/components/PanelDualScreenButton.vue";
 import PanelFullscreenButton from "@/components/PanelFullscreenButton.vue";
 import { useLocale } from "@/composables/useLocale";
 import { isFeatureAllowed } from "@/composables/useFeatureGate";
-import { useGraphmlNodeDrag } from "@/composables/useGraphmlNodeDrag";
+import { useGraphmlDrag } from "@/composables/useGraphmlDrag";
 import { useImageSize } from "@/composables/useImageSize";
 import { usePresentationSession } from "@/composables/usePresentationSession";
+import { readStorageItem, writeStorageItem } from "@/core/safe-storage";
 import { usePreviewPanZoom } from "@/composables/usePreviewPanZoom";
 import { isTransparentPreviewBg, TRANSPARENT_PREVIEW_BG } from "@/constants/editor-settings";
 import { panSheetBox } from "@/services/preview/pan-zoom-math";
@@ -184,11 +185,16 @@ const effectsLive = computed(
   () => presentation.playback.playing.value || presentation.playback.animating.value,
 );
 
+const MOVE_ELEMENTS_STORAGE_KEY = "code2graph-move-elements";
+const MOVE_ELEMENTS_OFF = "off";
 const canMoveElements = computed(
   () => props.diagramFormat === "graphml" && props.canEditPresentation === true,
 );
-/** На сенсорном экране палец сначала двигает холст, режим включают кнопкой. */
-const moveElements = ref(!window.matchMedia?.("(pointer: coarse)").matches);
+const moveElements = ref(readStorageItem(MOVE_ELEMENTS_STORAGE_KEY) !== MOVE_ELEMENTS_OFF);
+function toggleMoveElements(): void {
+  moveElements.value = !moveElements.value;
+  writeStorageItem(MOVE_ELEMENTS_STORAGE_KEY, moveElements.value ? "on" : MOVE_ELEMENTS_OFF);
+}
 const nodeMoveActive = computed(
   () =>
     canMoveElements.value
@@ -196,7 +202,7 @@ const nodeMoveActive = computed(
     && !presentation.panelOpen.value
     && !effectsLive.value,
 );
-const nodeDrag = useGraphmlNodeDrag({
+const elementDrag = useGraphmlDrag({
   viewportRef,
   contentRef,
   markup: previewMarkup,
@@ -213,25 +219,25 @@ const nodeDrag = useGraphmlNodeDrag({
 });
 
 function onViewportPointerDown(event: PointerEvent): void {
-  if (!nodeDrag.onPointerDown(event)) {
+  if (!elementDrag.onPointerDown(event)) {
     onPointerDown(event);
   }
 }
 
 function onViewportPointerMove(event: PointerEvent): void {
-  if (!nodeDrag.onPointerMove(event)) {
+  if (!elementDrag.onPointerMove(event)) {
     onPointerMove(event);
   }
 }
 
 function onViewportPointerUp(event: PointerEvent): void {
-  if (!nodeDrag.onPointerUp(event)) {
+  if (!elementDrag.onPointerUp(event)) {
     onPointerUp(event);
   }
 }
 
 function onViewportPointerCancel(event: PointerEvent): void {
-  if (!nodeDrag.onPointerCancel(event)) {
+  if (!elementDrag.onPointerCancel(event)) {
     onPointerCancel(event);
   }
 }
@@ -377,7 +383,7 @@ watch(
           :online-render-label="onlineRenderLabel"
           :can-move-elements="canMoveElements"
           :move-elements="moveElements"
-          @toggle-move-elements="moveElements = !moveElements"
+          @toggle-move-elements="toggleMoveElements"
           @toggle-presentation="onTogglePresentation"
           @render-now="emit('renderNow')"
           @render-online="emit('renderOnline')"
@@ -436,7 +442,7 @@ watch(
           ref="viewportRef"
           class="preview-viewport"
           :class="{
-            'is-dragging': isDragging || nodeDrag.isDragging.value,
+            'is-dragging': isDragging || elementDrag.isDragging.value,
             'is-pinching': isPinching,
             'is-node-move': nodeMoveActive,
           }"

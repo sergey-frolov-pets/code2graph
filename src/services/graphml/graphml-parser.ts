@@ -1,4 +1,6 @@
 import {
+  ANCHOR_SIDES,
+  AUTO_ROUTE,
   COLOR_ATTR_NAME,
   DARK_TEXT,
   DASHED_STYLE,
@@ -11,6 +13,7 @@ import {
   HEX_COLOR_PATTERN,
   HEX_RGB_LENGTH,
   TABLE_LANE_MAIN,
+  LABEL_AT_ATTR_NAME,
   LABEL_ATTR_NAMES,
   LIGHT_TEXT,
   LUMA_BLUE,
@@ -23,6 +26,8 @@ import {
   NON_LABEL_ATTRS,
   RECT_SHAPE_ALIAS,
   ROUND_SHAPE_ALIAS,
+  ROUTE_ATTR_NAME,
+  SOURCE_ANCHOR_ATTR_NAME,
   RANK_DIRECTIONS,
   SHAPE_ATTR_NAME,
   SRGB_GAMMA,
@@ -32,6 +37,8 @@ import {
   SRGB_SLOPE,
   STROKE_ATTR_NAME,
   STYLE_ATTR_NAME,
+  TARGET_ANCHOR_ATTR_NAME,
+  VIA_ATTR_NAME,
   TEXT_LUMINANCE_THRESHOLD,
   WIDTH_ATTR_NAME,
   X_ATTR_NAME,
@@ -40,11 +47,13 @@ import {
   UNDIRECTED_EDGE_FLAG,
   type DataEntry,
   type GraphmlEdge,
+  type GraphmlEdgeAnchor,
   type GraphmlGeometry,
   type GraphmlNode,
   type GraphmlNodeShape,
   type GraphmlRankDirection,
   type ParsedGraphml,
+  type PolyPoint,
 } from "@/services/graphml/graphml-types";
 import { readYedEdgeGraphics, readYedNodeGraphics } from "@/services/graphml/graphml-yed";
 import { LocalizedAppError } from "@/utils/localized-app-error";
@@ -84,6 +93,46 @@ function readNamedNumber(entries: DataEntry[], name: string): number | undefined
   }
   const value = Number(raw);
   return Number.isFinite(value) ? value : undefined;
+}
+
+function readPointList(value: string | undefined): PolyPoint[] | undefined {
+  const points = (value ?? "").split(/\s+/).filter(Boolean).map((pair) => {
+    const [x, y] = pair.split(",").map(Number);
+    return { x: x ?? Number.NaN, y: y ?? Number.NaN };
+  });
+  const valid = points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+  return valid && points.length > 0 ? points : undefined;
+}
+
+function readAnchor(value: string | undefined): GraphmlEdgeAnchor | undefined {
+  const [name, raw] = (value ?? "").split(/\s+/);
+  const side = ANCHOR_SIDES.find((item) => item === name);
+  const ratio = Number(raw);
+  return side && raw && ratio >= 0 && ratio <= 1 ? { side, ratio } : undefined;
+}
+
+/** Ручная трасса из превью. Она отменяет ту, что пришла с файлом. */
+function readManualRoute(entries: DataEntry[]): Partial<GraphmlEdge> {
+  const manual: Partial<GraphmlEdge> = {
+    via: readPointList(readNamedData(entries, [VIA_ATTR_NAME])),
+    sourceAnchor: readAnchor(readNamedData(entries, [SOURCE_ANCHOR_ATTR_NAME])),
+    targetAnchor: readAnchor(readNamedData(entries, [TARGET_ANCHOR_ATTR_NAME])),
+  };
+  const isAuto = readNamedData(entries, [ROUTE_ATTR_NAME]) === AUTO_ROUTE
+    || Object.values(manual).some(Boolean);
+  return {
+    ...(isAuto
+      ? {
+          ...manual,
+          bends: undefined,
+          sourceOffset: undefined,
+          targetOffset: undefined,
+          labelAnchor: undefined,
+          labelBox: undefined,
+        }
+      : {}),
+    labelAt: readPointList(readNamedData(entries, [LABEL_AT_ATTR_NAME]))?.[0],
+  };
 }
 
 function geometryFromEntries(entries: DataEntry[]): GraphmlGeometry | undefined {
@@ -318,6 +367,7 @@ function collectGraph(
         targetOffset: yed?.targetOffset,
         labelAnchor: yed?.labelAnchor,
         labelBox: yed?.labelBox,
+        ...readManualRoute(entries),
       });
     }
   }
