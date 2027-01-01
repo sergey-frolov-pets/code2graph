@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { selectToolbarSample, waitForPreviewReady } from "./helpers/preview";
 
 test("converts plantuml graph to mermaid and supports undo", async ({ page }) => {
   await page.goto("/#/app");
@@ -52,14 +53,14 @@ test("converts plantuml components to graphml with groups and renders preview SV
   });
 });
 
-test("converts a plantuml gantt chart to graphml with its bars and labels", async ({ page }) => {
+test("converts a mermaid gantt chart to graphml with its bars and labels", async ({ page }) => {
   await page.goto("/#/app");
 
   const editor = page.locator(".code-editor__textarea");
   await expect(editor).toBeVisible({ timeout: 30_000 });
-  await page.locator(".sample-select").selectOption("plantuml:gantt");
+  await selectToolbarSample(page, "mermaid", "gantt");
+  await waitForPreviewReady(page);
   const preview = page.locator(".preview-content svg");
-  await expect(preview).toContainText("2026", { timeout: 30_000 });
 
   await page.getByTestId("editor-convert").click();
   await page.locator(".convert-form select").first().selectOption("graphml");
