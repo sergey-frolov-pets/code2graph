@@ -391,7 +391,7 @@ function pointAlong(origin: PolyPoint, toward: PolyPoint, t: number): PolyPoint 
   };
 }
 
-function clipPolygon(port: PolyPoint, toward: PolyPoint, outline: PolyPoint[]): PolyPoint {
+export function clipPolygon(port: PolyPoint, toward: PolyPoint, outline: PolyPoint[]): PolyPoint {
   let nearest = 1;
   for (let index = 0; index < outline.length; index += 1) {
     const start = outline[index];
@@ -609,7 +609,7 @@ export function formatCoord(value: number): string {
   return String(Math.round(value * 10) / 10);
 }
 
-function edgeLabelSize(text: string): { width: number; height: number } {
+export function edgeLabelSize(text: string): { width: number; height: number } {
   return {
     width: text.length * EDGE_LABEL_CHAR_WIDTH + EDGE_LABEL_PAD_X * 2,
     height: EDGE_LABEL_LINE_HEIGHT,

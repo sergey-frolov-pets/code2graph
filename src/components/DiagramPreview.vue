@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref, toRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, toRef, watch } from "vue";
 import AppearanceModal from "@/components/AppearanceModal.vue";
 import DiagramToolbar from "@/components/DiagramToolbar.vue";
 import { defineAsyncComponent } from "vue";
@@ -9,8 +9,10 @@ import PanelDualScreenButton from "@/components/PanelDualScreenButton.vue";
 import PanelFullscreenButton from "@/components/PanelFullscreenButton.vue";
 import { useLocale } from "@/composables/useLocale";
 import { isFeatureAllowed } from "@/composables/useFeatureGate";
+import { useGraphmlDrag } from "@/composables/useGraphmlDrag";
 import { useImageSize } from "@/composables/useImageSize";
 import { usePresentationSession } from "@/composables/usePresentationSession";
+import { readStorageItem, writeStorageItem } from "@/core/safe-storage";
 import { usePreviewPanZoom } from "@/composables/usePreviewPanZoom";
 import { isTransparentPreviewBg, TRANSPARENT_PREVIEW_BG } from "@/constants/editor-settings";
 import { panSheetBox } from "@/services/preview/pan-zoom-math";
@@ -121,6 +123,8 @@ const {
   zoomIn,
   zoomOut,
   setZoomPercent,
+  fitToView,
+  keepViewOnNextMarkup,
   setCameraFrame,
   readCameraFrame,
   setInteractionLocked,
@@ -184,6 +188,70 @@ const presentation = usePresentationSession({
 });
 provide(presentationSessionKey, presentation);
 
+const effectsLive = computed(
+  () => presentation.playback.playing.value || presentation.playback.animating.value,
+);
+
+const MOVE_ELEMENTS_STORAGE_KEY = "code2graph-move-elements";
+const MOVE_ELEMENTS_OFF = "off";
+const canMoveElements = computed(
+  () => props.diagramFormat === "graphml" && props.canEditPresentation === true,
+);
+const moveElements = ref(readStorageItem(MOVE_ELEMENTS_STORAGE_KEY) !== MOVE_ELEMENTS_OFF);
+function toggleMoveElements(): void {
+  moveElements.value = !moveElements.value;
+  writeStorageItem(MOVE_ELEMENTS_STORAGE_KEY, moveElements.value ? "on" : MOVE_ELEMENTS_OFF);
+}
+/** Режим рамки нужен прежде всего пальцу: у мыши для этого есть Shift. */
+const frameMode = ref(false);
+const nodeMoveActive = computed(
+  () =>
+    canMoveElements.value
+    && moveElements.value
+    && !presentation.panelOpen.value
+    && !effectsLive.value,
+);
+const elementDrag = useGraphmlDrag({
+  viewportRef,
+  contentRef,
+  markup: previewMarkup,
+  source: toRef(props, "source"),
+  enabled: nodeMoveActive,
+  frameMode,
+  isPanning: computed(() => isDragging.value || isPinching.value),
+  keepViewOnNextMarkup,
+  onSource: (value) => {
+    emit("update:source", value);
+    void nextTick(() => emit("renderNow"));
+  },
+  onDoubleTap: fitToView,
+  onPinch: (events) => events.forEach((event) => onPointerDown(event)),
+});
+
+function onViewportPointerDown(event: PointerEvent): void {
+  if (!elementDrag.onPointerDown(event)) {
+    onPointerDown(event);
+  }
+}
+
+function onViewportPointerMove(event: PointerEvent): void {
+  if (!elementDrag.onPointerMove(event)) {
+    onPointerMove(event);
+  }
+}
+
+function onViewportPointerUp(event: PointerEvent): void {
+  if (!elementDrag.onPointerUp(event)) {
+    onPointerUp(event);
+  }
+}
+
+function onViewportPointerCancel(event: PointerEvent): void {
+  if (!elementDrag.onPointerCancel(event)) {
+    onPointerCancel(event);
+  }
+}
+
 function onTogglePresentation(): void {
   if (!isFeatureAllowed("editor.presentation")) {
     return;
@@ -224,10 +292,6 @@ watch(
       isFullscreen.value = true;
     }
   },
-);
-
-const effectsLive = computed(
-  () => presentation.playback.playing.value || presentation.playback.animating.value,
 );
 
 function sceneStyle(target: "frame" | "diagram"): Record<string, string> {
@@ -344,6 +408,11 @@ watch(
           :presentation-enabled="presentation.enabled.value"
           :presentation-open="presentation.panelOpen.value"
           :online-render-label="onlineRenderLabel"
+          :can-move-elements="canMoveElements"
+          :move-elements="moveElements"
+          :frame-mode="frameMode"
+          @toggle-move-elements="toggleMoveElements"
+          @toggle-frame-mode="frameMode = !frameMode"
           @toggle-presentation="onTogglePresentation"
           @render-now="emit('renderNow')"
           @render-online="emit('renderOnline')"
@@ -401,12 +470,17 @@ watch(
         <div
           ref="viewportRef"
           class="preview-viewport"
-          :class="{ 'is-dragging': isDragging, 'is-pinching': isPinching }"
+          :class="{
+            'is-dragging': isDragging || elementDrag.isDragging.value,
+            'is-pinching': isPinching,
+            'is-node-move': nodeMoveActive,
+            'is-frame-mode': nodeMoveActive && frameMode,
+          }"
           :style="transparentPreview ? undefined : { background: previewBackground }"
-          @pointerdown="onPointerDown"
-          @pointermove="onPointerMove"
-          @pointerup="onPointerUp"
-          @pointercancel="onPointerCancel"
+          @pointerdown="onViewportPointerDown"
+          @pointermove="onViewportPointerMove"
+          @pointerup="onViewportPointerUp"
+          @pointercancel="onViewportPointerCancel"
           @pointerleave="onViewportPointerLeave"
         >
           <div

@@ -1,4 +1,7 @@
+import { withoutOwnRoute } from "@/services/graphml/graphml-edge-route";
 import {
+  ANCHOR_SIDES,
+  AUTO_ROUTE,
   COLOR_ATTR_NAME,
   DARK_TEXT,
   DASHED_STYLE,
@@ -11,6 +14,7 @@ import {
   HEX_COLOR_PATTERN,
   HEX_RGB_LENGTH,
   TABLE_LANE_MAIN,
+  LABEL_AT_ATTR_NAME,
   LABEL_ATTR_NAMES,
   LIGHT_TEXT,
   LUMA_BLUE,
@@ -23,6 +27,8 @@ import {
   NON_LABEL_ATTRS,
   RECT_SHAPE_ALIAS,
   ROUND_SHAPE_ALIAS,
+  ROUTE_ATTR_NAME,
+  SOURCE_ANCHOR_ATTR_NAME,
   RANK_DIRECTIONS,
   SHAPE_ATTR_NAME,
   SRGB_GAMMA,
@@ -32,6 +38,8 @@ import {
   SRGB_SLOPE,
   STROKE_ATTR_NAME,
   STYLE_ATTR_NAME,
+  TARGET_ANCHOR_ATTR_NAME,
+  VIA_ATTR_NAME,
   TEXT_LUMINANCE_THRESHOLD,
   WIDTH_ATTR_NAME,
   X_ATTR_NAME,
@@ -40,6 +48,7 @@ import {
   UNDIRECTED_EDGE_FLAG,
   type DataEntry,
   type GraphmlEdge,
+  type GraphmlEdgeAnchor,
   type GraphmlGeometry,
   type GraphmlNode,
   type GraphmlNodeShape,
@@ -91,6 +100,36 @@ function readNamedNumber(entries: DataEntry[], name: string): number | undefined
   }
   const value = Number(raw);
   return Number.isFinite(value) ? value : undefined;
+}
+
+function readPointList(value: string | undefined): PolyPoint[] | undefined {
+  const points = (value ?? "").split(/\s+/).filter(Boolean).map((pair) => {
+    const [x, y] = pair.split(",").map(Number);
+    return { x: x ?? Number.NaN, y: y ?? Number.NaN };
+  });
+  const valid = points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+  return valid && points.length > 0 ? points : undefined;
+}
+
+function readAnchor(value: string | undefined): GraphmlEdgeAnchor | undefined {
+  const [name, raw] = (value ?? "").split(/\s+/);
+  const side = ANCHOR_SIDES.find((item) => item === name);
+  const ratio = Number(raw);
+  return side && raw && ratio >= 0 && ratio <= 1 ? { side, ratio } : undefined;
+}
+
+/** Ручная трасса из превью отменяет ту, что пришла с файлом, а ручное место подписи — её смещение. */
+function applyManualRoute(edge: GraphmlEdge, entries: DataEntry[]): GraphmlEdge {
+  const via = readPointList(readNamedData(entries, [VIA_ATTR_NAME]));
+  const sourceAnchor = readAnchor(readNamedData(entries, [SOURCE_ANCHOR_ATTR_NAME]));
+  const targetAnchor = readAnchor(readNamedData(entries, [TARGET_ANCHOR_ATTR_NAME]));
+  const labelAt = readPointList(readNamedData(entries, [LABEL_AT_ATTR_NAME]))?.[0];
+  const isAuto = readNamedData(entries, [ROUTE_ATTR_NAME]) === AUTO_ROUTE
+    || Boolean(via || sourceAnchor || targetAnchor);
+  const routed = isAuto ? { ...withoutOwnRoute(edge), via, sourceAnchor, targetAnchor } : edge;
+  return labelAt
+    ? { ...routed, labelAt, visual: routed.visual && { ...routed.visual, labelOffset: undefined } }
+    : routed;
 }
 
 function geometryFromEntries(entries: DataEntry[]): GraphmlGeometry | undefined {
@@ -333,7 +372,7 @@ function collectGraph(
       const yed = readYedEdgeGraphics(child);
       const namedLabel = readNamedData(entries, LABEL_ATTR_NAMES);
       const ports = yed ? {} : readPorts(entries);
-      edges.push({
+      edges.push(applyManualRoute({
         source,
         target,
         label: namedLabel ?? yed?.label ?? readLabel(entries),
@@ -350,7 +389,7 @@ function collectGraph(
         sourcePort: ports.source,
         targetPort: ports.target,
         visual: yed ? undefined : readEdgeVisual(entries),
-      });
+      }, entries));
     }
   }
 }

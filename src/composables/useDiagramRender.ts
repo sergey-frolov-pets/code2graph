@@ -297,6 +297,7 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
 
     try {
       const diagramSource = currentDiagramSource();
+      const documentSource = source.value;
       const dashboardSvg = await renderDashboardIfNeeded(diagramSource, mode, false);
       if (dashboardSvg !== null) {
         if (serial !== renderSerial) return;
@@ -316,6 +317,7 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
       svg.value = result;
       setRenderedDiagram({
         source: diagramSource,
+        documentSource,
         format: diagramFormat.value,
         svg: result,
       });

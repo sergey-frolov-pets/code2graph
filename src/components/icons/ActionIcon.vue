@@ -25,6 +25,7 @@ import {
   Expand,
   Library,
   Moon,
+  Move,
   Plus,
   Redo2,
   RefreshCw,
@@ -34,6 +35,7 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
+  SquareDashedMousePointer,
   SquarePen,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -97,7 +99,9 @@ export type ActionIconName =
   | "split-vertical"
   | "split-horizontal"
   | "center-line"
-  | "fit";
+  | "fit"
+  | "move"
+  | "frame-select";
 
 const props = withDefaults(
   defineProps<{
@@ -157,6 +161,8 @@ const ICON_MAP: Record<ActionIconName, Component> = {
   "split-horizontal": SquareSplitHorizontal,
   "center-line": AlignHorizontalSpaceAround,
   fit: Expand,
+  move: Move,
+  "frame-select": SquareDashedMousePointer,
 };
 
 const iconComponent = computed(() => ICON_MAP[props.name]);

@@ -30,6 +30,7 @@ export function usePreviewPanZoom(
   const snapshot = ref<PanZoomSnapshot>({ ...DEFAULT_SNAPSHOT });
   const interactionLocked = ref(false);
   let controller: PreviewPanZoomController | null = null;
+  let keepView: (() => { x: number; y: number } | null) | undefined;
 
   function ensureController(): PreviewPanZoomController {
     if (!controller) {
@@ -55,7 +56,9 @@ export function usePreviewPanZoom(
   const zoomPercent = computed(() => Math.round(snapshot.value.scale * 100));
 
   watch(svgMarkup, () => {
-    ensureController().syncFromMarkup();
+    const keep = keepView;
+    keepView = undefined;
+    ensureController().syncFromMarkup(keep);
   });
 
   onMounted(() => {
@@ -77,6 +80,10 @@ export function usePreviewPanZoom(
     zoomOut: () => ensureController().zoomOut(),
     setZoomPercent: (percent: number) => ensureController().setZoomPercent(percent),
     fitToView: () => ensureController().fitToView(),
+    /** Следующая картинка не вписывается заново, а сдвигается на вычисленное смещение. */
+    keepViewOnNextMarkup: (measureShift: () => { x: number; y: number } | null) => {
+      keepView = measureShift;
+    },
     setCameraFrame: (frame: CameraFrame) => ensureController().setView(frame),
     readCameraFrame: () => ensureController().readView(),
     setInteractionLocked: (locked: boolean) => {

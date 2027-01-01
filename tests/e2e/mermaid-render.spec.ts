@@ -12,8 +12,11 @@ test("mermaid gantt sample renders in preview", async ({ page }) => {
   await waitForPreviewReady(page);
   const svg = page.locator(".preview-content svg");
 
-  const box = await svg.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.width).toBeGreaterThan(120);
-  expect(box!.height).toBeGreaterThan(40);
+  // Пока грузится движок, прежняя картинка сменяется индикатором, поэтому ждём новую.
+  await expect(async () => {
+    const box = await svg.boundingBox({ timeout: 1_000 });
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThan(120);
+    expect(box!.height).toBeGreaterThan(40);
+  }).toPass({ timeout: 30_000 });
 });

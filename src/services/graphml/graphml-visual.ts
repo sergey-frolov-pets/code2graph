@@ -519,6 +519,8 @@ export function renderArrowMarker(
 
 export interface PlacedText {
   text: string;
+  /** Подпись самой связи или одного из её концов. */
+  role: "label" | "source" | "target";
   x: number;
   y: number;
 }
@@ -539,8 +541,9 @@ export function edgeTexts(
     [visual.sourceLabel, start, visual.sourceLabelOffset],
     [visual.targetLabel, end, visual.targetLabelOffset],
   ];
-  return rows.flatMap(([text, origin, offset]) =>
-    text && offset ? [{ text, x: origin.x + offset.x, y: origin.y + offset.y }] : [],
+  const roles = ["label", "source", "target"] as const;
+  return rows.flatMap(([text, origin, offset], index) =>
+    text && offset ? [{ text, role: roles[index]!, x: origin.x + offset.x, y: origin.y + offset.y }] : [],
   );
 }
 

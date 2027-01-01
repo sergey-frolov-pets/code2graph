@@ -1,14 +1,18 @@
+import { shallowRef } from "vue";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import type { DiagramIR } from "@/services/conversion/diagram-ir";
+import { stripPresentationBlock } from "@/services/presentation/codec";
 
 /** Вход последней удачной отрисовки: из него IR собирается при экспорте. */
 export interface RenderedDiagramInput {
   source: string;
+  /** Текст из редактора, по которому построена картинка. */
+  documentSource: string;
   format: DiagramFormat;
   svg: string;
 }
 
-let lastInput: RenderedDiagramInput | null = null;
+const lastInput = shallowRef<RenderedDiagramInput | null>(null);
 let lastIr: Promise<DiagramIR | null> | null = null;
 
 async function buildIr(input: RenderedDiagramInput): Promise<DiagramIR | null> {
@@ -30,17 +34,26 @@ async function buildIr(input: RenderedDiagramInput): Promise<DiagramIR | null> {
  */
 export function useDiagramIrCache() {
   function setRenderedDiagram(input: RenderedDiagramInput | null): void {
-    lastInput = input;
+    lastInput.value = input;
     lastIr = null;
   }
 
   function getLastDiagramIr(): Promise<DiagramIR | null> {
-    if (!lastInput) {
+    if (!lastInput.value) {
       return Promise.resolve(null);
     }
-    lastIr ??= buildIr(lastInput);
+    lastIr ??= buildIr(lastInput.value);
     return lastIr;
   }
 
-  return { setRenderedDiagram, getLastDiagramIr };
+  /** Картинка именно этого текста. Пусто, если на экране ещё прежняя диаграмма. */
+  function getRenderedSvg(documentSource: string, format: DiagramFormat): string {
+    const input = lastInput.value;
+    return input?.format === format
+      && stripPresentationBlock(input.documentSource) === stripPresentationBlock(documentSource)
+      ? input.svg
+      : "";
+  }
+
+  return { setRenderedDiagram, getLastDiagramIr, getRenderedSvg };
 }

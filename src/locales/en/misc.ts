@@ -348,6 +348,8 @@ export const miscMessages = {
   "toolbar.themeToLight": "Switch to light diagram theme",
   "toolbar.themeToDark": "Switch to dark diagram theme",
   "toolbar.refresh": "Refresh",
+  "toolbar.moveElements": "Move elements by dragging",
+  "toolbar.frameSelect": "Select several elements with a frame (Shift + drag)",
   "toolbar.renderOnline": "Render once on {site}",
   "toolbar.renderOnlineTitle": "One-time online render",
   "toolbar.renderOnlineWarning": "The diagram source will be sent to {site} to render this diagram. That site will receive the diagram contents. This is a one-time render: later edits stay on this device.",

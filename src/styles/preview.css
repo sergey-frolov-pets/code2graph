@@ -31,7 +31,82 @@
   cursor: grab;
 }
 
-.preview-viewport.is-dragging {
+/* Узел, который тянут за край картинки, не обрезаем. */
+.preview-viewport.is-node-move .preview-content svg {
+  overflow: visible;
+}
+
+.preview-viewport.is-node-move :is(.graphml-node, .graphml-group) {
+  cursor: move;
+}
+
+.preview-viewport.is-node-move .graphml-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .preview-viewport.is-node-move .graphml-edge-hit {
+    stroke-width: 28;
+  }
+}
+
+.preview-viewport.is-node-move .graphml-edge :is(rect, text) {
+  cursor: move;
+}
+
+.graphml-edge.is-selected > path:first-child {
+  stroke: #0969da;
+  stroke-width: 3.2;
+}
+
+.preview-viewport.is-frame-mode,
+.preview-viewport.is-frame-mode .graphml-group:not(.is-selected) {
+  cursor: crosshair;
+}
+
+.graphml-node.is-selected > :first-child:not(g, text),
+.graphml-group.is-selected > rect:first-child {
+  stroke: #0969da;
+  stroke-width: 3;
+}
+
+/* У фигуры из готового рисунка своего контура нет. */
+.graphml-node.is-selected {
+  filter: drop-shadow(0 0 1.5px #0969da);
+}
+
+.graphml-frame {
+  fill: rgb(9 105 218 / 10%);
+  stroke: #0969da;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.graphml-edge-handle {
+  fill: #ffffff;
+  stroke: #0969da;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.graphml-edge-handle-hit {
+  fill: transparent;
+  cursor: grab;
+}
+
+.graphml-guide {
+  stroke: #0969da;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.preview-viewport.is-dragging,
+.preview-viewport.is-dragging svg * {
   cursor: grabbing;
 }
 

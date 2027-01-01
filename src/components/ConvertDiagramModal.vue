@@ -138,8 +138,12 @@ watch(
     mode,
     locale,
   ],
-  async () => {
-    conversionResult.value = await convertDiagram({
+  async (_values, _previous, onCleanup) => {
+    let isStale = false;
+    onCleanup(() => {
+      isStale = true;
+    });
+    const result = await convertDiagram({
       source: props.source,
       sourceFormat: props.sourceFormat,
       targetFormat: targetFormat.value,
@@ -148,6 +152,9 @@ watch(
       previewSvg: props.previewSvg,
       locale: locale.value,
     });
+    if (!isStale) {
+      conversionResult.value = result;
+    }
   },
   { immediate: true },
 );

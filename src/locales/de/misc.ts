@@ -332,6 +332,8 @@ export const miscMessages = {
   "toolbar.themeToLight": "Zum hellen Diagrammthema wechseln",
   "toolbar.themeToDark": "Zum dunklen Diagrammthema wechseln",
   "toolbar.refresh": "Aktualisieren",
+  "toolbar.moveElements": "Elemente durch Ziehen verschieben",
+  "toolbar.frameSelect": "Mehrere Elemente mit Rahmen auswählen (Umschalt + Ziehen)",
   "toolbar.renderOnline": "Einmal auf {site} erzeugen",
   "toolbar.renderOnlineTitle": "Einmalige Online-Erzeugung",
   "toolbar.renderOnlineWarning": "Der Diagrammquelltext wird zum Rendern des Diagramms an {site} gesendet. Diese Website erhält den Inhalt des Diagramms. Das ist eine einmalige Erzeugung: spätere Änderungen werden wieder auf diesem Gerät gezeichnet.",

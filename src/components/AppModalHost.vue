@@ -5,6 +5,7 @@ import {
 } from "@/app/app-modal-registry";
 import DiagramVersionsDialog from "@/components/editor/DiagramVersionsDialog.vue";
 import { useAppShellContext } from "@/composables/useAppShell";
+import { useDiagramIrCache } from "@/composables/useDiagramIrCache";
 import type { DiagramFormat } from "@/constants/diagram-formats";
 
 const {
@@ -18,7 +19,6 @@ const {
   editorSyntaxHighlight,
   editorAutocomplete,
   editorSurfaceMode,
-  svg,
   isValidating,
   syntaxResult,
   loadedFileName,
@@ -31,6 +31,8 @@ const {
   applyWizardDiagramToNewTab,
   onVersionRestore,
 } = useAppShellContext();
+
+const { getRenderedSvg } = useDiagramIrCache();
 
 const {
   isSyntaxModalOpen,
@@ -146,7 +148,7 @@ function onWizardApply(payload: {
     :open="isConvertModalOpen"
     :source="source"
     :source-format="diagramFormat"
-    :preview-svg="svg"
+    :preview-svg="getRenderedSvg(source, diagramFormat)"
     @close="closeConvertModal"
     @apply="onConvertApply"
   />

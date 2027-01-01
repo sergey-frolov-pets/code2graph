@@ -113,9 +113,14 @@ export function measureImageSize(
   notifyPanZoomChange(state, deps);
 }
 
+/**
+ * Подгоняет вид под новую картинку. `keepView` возвращает, на сколько пикселей
+ * сдвинуть холст, чтобы перемещённый узел остался под курсором; `null` — вписать заново.
+ */
 export function syncFromMarkup(
   state: PanZoomMutableState,
   deps: PreviewPanZoomDeps,
+  keepView?: () => { x: number; y: number } | null,
 ): void {
   const svgMarkup = deps.getSvgMarkup();
   if (!svgMarkup) {
@@ -129,7 +134,14 @@ export function syncFromMarkup(
 
   queueMicrotask(() => {
     measureImageSize(state, deps);
-    fitToView(state, deps);
+    const shift = keepView?.();
+    if (!shift) {
+      fitToView(state, deps);
+      return;
+    }
+    state.panX += shift.x;
+    state.panY += shift.y;
+    applyClamp(state, deps);
   });
 }
 
