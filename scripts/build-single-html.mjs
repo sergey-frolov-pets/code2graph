@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { bootPreloadScript, takeViteManifest } from "./lib/boot-preload.mjs";
 import {
   appRoot,
   buildHostedHtmlDocument,
@@ -41,6 +42,7 @@ function buildHostedPackage() {
     modules: assets.modules,
     headExtra,
     includePwaBootstrap: true,
+    preloadScript: bootPreloadScript(takeViteManifest(distDir)),
   });
 
   writeFileSync(path.join(distDir, "index.html"), html, "utf8");

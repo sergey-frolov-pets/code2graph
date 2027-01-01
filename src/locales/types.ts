@@ -1,4 +1,5 @@
-import { enMessages } from "./en/index";
+import type { enMessages } from "./en/index";
+import { messagesByLocale } from "./messages";
 
 export type LocaleMessages = Record<string, string>;
 
@@ -10,5 +11,8 @@ export type TranslateFn = (
 ) => string;
 
 export function isLocaleKey(key: string): key is LocaleKey {
-  return Object.prototype.hasOwnProperty.call(enMessages, key);
+  // Ключи во всех словарях одинаковы, поэтому годится любой загруженный.
+  return Object.values(messagesByLocale).some((messages) =>
+    Object.prototype.hasOwnProperty.call(messages, key),
+  );
 }

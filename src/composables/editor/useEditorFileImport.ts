@@ -1,14 +1,12 @@
 import { computed, ref, type Ref } from "vue";
 import { reportOpen, trackDiagramOpen } from "@/analytics";
 import { detectDiagramFormatFromSource } from "@/utils/diagram-format";
+import type { SampleSelection } from "@/constants/sample-diagrams";
 import {
-  getDefaultFileNameForSample,
-  getSampleCatalog,
-  getSampleSource,
-  isDefaultSource,
-  isSampleDiagramSource,
-  type SampleSelection,
-} from "@/constants/sample-diagrams";
+  loadSampleLibrary,
+  sampleLibrary,
+  type SampleLibrary,
+} from "@/languages/sample-library";
 import {
   detectFormatFromFileName,
   getDiagramFormatDefinition,
@@ -107,20 +105,42 @@ export function useEditorFileImport(options: {
     return isLocaleKey(key) ? key : "editor.samples";
   }
 
+  let librarySerial = 0;
+
+  /** Пока примеры не загружены, ждём их. Новый выбор отменяет прежний. */
+  function withSampleLibrary(action: (library: SampleLibrary) => void): void {
+    const serial = ++librarySerial;
+    if (sampleLibrary.value) {
+      action(sampleLibrary.value);
+      return;
+    }
+    loadSampleLibrary()
+      .then((library) => {
+        if (serial === librarySerial) {
+          action(library);
+        }
+      })
+      .catch(() => onImportError(t("file.openFailed")));
+  }
+
   function changeFormat(format: DiagramFormat): void {
     if (format === diagramFormat.value) {
       return;
     }
+    withSampleLibrary((library) => applyFormat(format, library));
+  }
+
+  function applyFormat(format: DiagramFormat, library: SampleLibrary): void {
 
     const shouldReplace =
       !source.value.trim() ||
-      isSampleDiagramSource(source.value) ||
-      isDefaultSource(source.value);
-    const catalog = getSampleCatalog(format);
+      library.isSampleDiagramSource(source.value) ||
+      library.isDefaultSource(source.value);
+    const catalog = library.getSampleCatalog(format);
     const firstSampleId = catalog?.ids[0];
 
     if (shouldReplace && catalog && firstSampleId) {
-      loadSample({ format, id: firstSampleId });
+      applySample({ format, id: firstSampleId }, library);
       return;
     }
 
@@ -140,7 +160,11 @@ export function useEditorFileImport(options: {
   }
 
   function loadSample(selection: SampleSelection): void {
-    const sample = getSampleSource(selection, locale.value);
+    withSampleLibrary((library) => applySample(selection, library));
+  }
+
+  function applySample(selection: SampleSelection, library: SampleLibrary): void {
+    const sample = library.getSampleSource(selection, locale.value);
     const labelKey = sampleTitleKey(selection);
 
     resetFolds();
@@ -149,7 +173,7 @@ export function useEditorFileImport(options: {
     onFileLoaded({
       content: sample,
       fileName: resolveDiagramFileName(
-        getDefaultFileNameForSample(selection, t(labelKey)),
+        library.getDefaultFileNameForSample(selection, t(labelKey)),
         selection.format,
       ),
       format: selection.format,
@@ -168,7 +192,8 @@ export function useEditorFileImport(options: {
       return;
     }
 
-    if (isSampleDiagramSource(source.value)) {
+    const library = await loadSampleLibrary().catch(() => null);
+    if (library?.isSampleDiagramSource(source.value)) {
       clearEditor();
       return;
     }

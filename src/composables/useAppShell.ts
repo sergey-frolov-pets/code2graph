@@ -56,10 +56,7 @@ import {
 } from "@/services/local-data-link/constants";
 import { consumeLandingSample } from "@/services/landing-sample";
 import { parseAppRoute } from "@/router";
-import {
-  getSampleSource,
-  parseSamplePublicSlug,
-} from "@/constants/sample-diagrams";
+import { loadSampleLibrary } from "@/languages/sample-library";
 import { upsertDataLinkMarker } from "@/services/local-data-link/source-marker";
 import type { DataLinkMarkerUpdatedDetail } from "@/services/local-data-link/sync-diagram-source";
 
@@ -665,7 +662,7 @@ export function useAppShell(): AppShellContext {
     window.removeEventListener("popstate", onLibraryLinkNavigation);
   });
 
-  function openSampleFromLocation(): void {
+  async function openSampleFromLocation(): Promise<void> {
     const parsed = parseAppRoute({
       hash: window.location.hash,
       pathname: window.location.pathname,
@@ -674,11 +671,12 @@ export function useAppShell(): AppShellContext {
     if (parsed.name !== "sample" || !parsed.diagramSlug) {
       return;
     }
-    const selection = parseSamplePublicSlug(parsed.diagramSlug);
-    if (!selection) {
+    const library = await loadSampleLibrary().catch(() => null);
+    const selection = library?.parseSamplePublicSlug(parsed.diagramSlug);
+    if (!library || !selection) {
       return;
     }
-    const sampleSource = getSampleSource(selection, locale.value);
+    const sampleSource = library.getSampleSource(selection, locale.value);
     const labelKey = `samples.${selection.format}.${selection.id}`;
     applyWizardDiagramToNewTab(
       sampleSource,
@@ -702,9 +700,10 @@ export function useAppShell(): AppShellContext {
         landingSample.format,
       );
     }
-    openSampleFromLocation();
+    void openSampleFromLocation();
     void initializeIncomingSources();
     void bootEngine();
+    void loadSampleLibrary().catch(() => undefined);
     void handleShareLinkOnBoot();
     void dataLink.openFromHash();
     void libraryLink.openFromLocation();

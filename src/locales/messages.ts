@@ -1,17 +1,15 @@
 import type { AppLocale } from "@/constants/i18n";
-import { enMessages } from "./en";
 import type { LocaleMessages } from "./types";
 
 export type { LocaleMessages } from "./types";
-export { enMessages };
 
 /**
- * Загрузчики словарей. Английский лежит в стартовом бандле как fallback,
- * остальные языки подтягиваются отдельными чанками по требованию:
- * девять полных словарей — это больше половины веса первого экрана.
+ * Загрузчики словарей. Каждый язык лежит в своём чанке, английский тоже:
+ * словарь весит больше, чем Vue, и второй язык на первом экране не нужен.
+ * Полноту словарей держит проверка ключей, поэтому запасной текст не требуется.
  */
 const loaders: Record<AppLocale, () => Promise<LocaleMessages>> = {
-  en: async () => enMessages,
+  en: () => import("./en").then((m) => m.enMessages),
   ru: () => import("./ru").then((m) => m.ruMessages),
   es: () => import("./es").then((m) => m.esMessages),
   zh: () => import("./zh").then((m) => m.zhMessages),
@@ -22,10 +20,8 @@ const loaders: Record<AppLocale, () => Promise<LocaleMessages>> = {
   ar: () => import("./ar").then((m) => m.arMessages),
 };
 
-/** Загруженные словари. Кроме en появляются после ensureLocale. */
-export const messagesByLocale: Partial<Record<AppLocale, LocaleMessages>> = {
-  en: enMessages,
-};
+/** Загруженные словари. Появляются после ensureLocale. */
+export const messagesByLocale: Partial<Record<AppLocale, LocaleMessages>> = {};
 
 const pending = new Map<AppLocale, Promise<void>>();
 

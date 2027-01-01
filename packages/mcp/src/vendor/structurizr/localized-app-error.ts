@@ -1,4 +1,5 @@
-import { enMessages, formatMessage } from "@/locales/messages";
+import { enMessages } from "@/locales/en";
+import { formatMessage } from "@/locales/messages";
 
 /** В Node нет словаря интерфейса: сразу кладёт в message английский текст. */
 export class LocalizedAppError extends Error {

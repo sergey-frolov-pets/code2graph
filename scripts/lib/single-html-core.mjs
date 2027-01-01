@@ -440,6 +440,7 @@ export function buildHostedHtmlDocument({
   modules = [],
   headExtra = "",
   includePwaBootstrap = false,
+  preloadScript = "",
 }) {
   const pwaBootstrap = includePwaBootstrap
     ? readFileSync(
@@ -482,7 +483,7 @@ ${SPA_PATH_RESTORE_SCRIPT}
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="color-scheme" content="light dark" />
+${preloadScript ? `    <script>\n${escapeScriptContent(preloadScript)}\n    </script>\n` : ""}    <meta name="color-scheme" content="light dark" />
     <title>Code2Graph</title>
     ${headExtra}
 ${stylesheet}${preloadTags}    ${includePwaBootstrap ? `<script>\n${escapeScriptContent(pwaBootstrap)}\n    </script>` : ""}

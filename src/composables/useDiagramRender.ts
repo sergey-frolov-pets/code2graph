@@ -31,6 +31,7 @@ import {
   resetPlantUmlServerConnectivity,
 } from "@/services/plantuml/plantuml-online";
 import { didLastPlantUmlRenderUseOnlineServer } from "@/services/plantuml/plantuml-engine";
+import { loadDefaultPreview } from "@/services/plantuml/default-preview";
 import { isFileProtocol } from "@/pwa/installPromptState";
 import { stripPresentationBlock } from "@/services/presentation/codec";
 import { onlineRenderSiteFor } from "@/utils/online-render-site";
@@ -477,11 +478,46 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
     return diagramFormat.value !== expectedFormat;
   }
 
+  /** Пока качается движок, стартовую диаграмму показываем готовой картинкой. */
+  async function showDefaultPreview(): Promise<void> {
+    if (diagramFormat.value !== "plantuml" || svg.value) {
+      return;
+    }
+    const key = renderInputKey();
+    const diagramSource = currentDiagramSource();
+    const preview = await loadDefaultPreview({
+      source: diagramSource,
+      locale: locale.value,
+      layout: layout.value,
+      diagramDarkMode: diagramDarkMode.value,
+      diagramBackground: diagramBackground?.value ?? "",
+      diagramTextColor: diagramTextColor?.value ?? "",
+      diagramFontFamily: diagramFontFamily?.value ?? "",
+      diagramFontWeight: diagramFontWeight?.value ?? "",
+      diagramFontStyle: diagramFontStyle?.value ?? "",
+    });
+    // Движок или правка текста могли успеть раньше.
+    if (!preview || svg.value || engineReady.value || key !== renderInputKey()) {
+      return;
+    }
+    svg.value = preview;
+    setRenderedDiagram({
+      source: diagramSource,
+      documentSource: source.value,
+      format: "plantuml",
+      svg: preview,
+    });
+    bootingFormat.value = null;
+  }
+
   async function bootOfflineEngine(expectedFormat: DiagramFormat): Promise<void> {
     const handler = getFormatHandler(expectedFormat);
     bootingFormat.value = handler.isEngineReady(buildFormatContext())
       ? null
       : expectedFormat;
+    if (bootingFormat.value) {
+      void showDefaultPreview();
+    }
 
     try {
       await bootFormatEngine(expectedFormat, buildFormatContext());

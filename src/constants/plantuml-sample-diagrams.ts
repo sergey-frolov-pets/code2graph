@@ -1,6 +1,10 @@
 import { SUPPORTED_LOCALES, type AppLocale } from "@/constants/i18n";
 import { getPlantUmlRichSample } from "@/constants/plantuml-rich-samples";
 import { buildWizardDiagramSample } from "@/constants/wizard-sample-sources";
+export {
+  getPlantUmlDefaultSource,
+  isPlantUmlDefaultSource,
+} from "@/constants/samples/plantuml-default-source";
 import type { SampleCatalog } from "@/languages/sample-catalog";
 
 export const PLANTUML_SAMPLE_IDS = [
@@ -61,13 +65,11 @@ export const PLANTUML_SAMPLE_WIZARD_TYPES: Record<PlantUmlSampleId, import("@/co
 import {
   DEFAULT_SOURCE_EN,
   DEFAULT_SOURCE_RU,
-  SAMPLE_DIAGRAMS_RU,
-} from "@/constants/samples/plantuml-handcrafted-samples-ru";
-import { SAMPLE_DIAGRAMS_EN } from "@/constants/samples/plantuml-handcrafted-samples-en";
-import {
   PLANTUML_DEFAULT_SOURCE_EXTRA,
-  PLANTUML_HANDCRAFTED_EXTRA,
-} from "@/constants/samples/localized/plantuml-handcrafted";
+} from "@/constants/samples/plantuml-default-source";
+import { SAMPLE_DIAGRAMS_RU } from "@/constants/samples/plantuml-handcrafted-samples-ru";
+import { SAMPLE_DIAGRAMS_EN } from "@/constants/samples/plantuml-handcrafted-samples-en";
+import { PLANTUML_HANDCRAFTED_EXTRA } from "@/constants/samples/localized/plantuml-handcrafted";
 
 const SOURCES_BY_LOCALE: Record<AppLocale, Record<HandcraftedPlantUmlSampleId, string>> = {
   ru: SAMPLE_DIAGRAMS_RU,
@@ -96,16 +98,6 @@ function buildPlantUmlSampleSource(id: PlantUmlSampleId, locale: AppLocale): str
   );
 }
 
-const DEFAULT_SOURCE_BY_LOCALE: Record<AppLocale, string> = {
-  ru: DEFAULT_SOURCE_RU,
-  en: DEFAULT_SOURCE_EN,
-  ...PLANTUML_DEFAULT_SOURCE_EXTRA,
-};
-
-export function getPlantUmlDefaultSource(locale: AppLocale): string {
-  return DEFAULT_SOURCE_BY_LOCALE[locale];
-}
-
 export function getPlantUmlSampleSource(
   id: PlantUmlSampleId,
   locale: AppLocale,
@@ -124,14 +116,6 @@ export function findPlantUmlSampleId(
   }
 
   return null;
-}
-
-export function isPlantUmlDefaultSource(source: string): boolean {
-  return (
-    source === DEFAULT_SOURCE_RU ||
-    source === DEFAULT_SOURCE_EN ||
-    Object.values(PLANTUML_DEFAULT_SOURCE_EXTRA).includes(source)
-  );
 }
 
 let allSampleSources: Set<string> | null = null;

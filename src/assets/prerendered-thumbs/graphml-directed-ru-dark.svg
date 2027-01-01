@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240" data-graph-origin="0 0" role="img">
+  <defs>
+    
+    <marker id="graphml-arrow-94a3b8" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 8 4 L 0 8 z" fill="#94a3b8"/>
+    </marker>
+    
+  </defs>
+  
+  <g class="graphml-edge" data-edge-index="0" data-edge-source="user" data-edge-target="api">
+  <path d="M 94 68 L 94 152" fill="none" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#graphml-arrow-94a3b8)"/>
+  
+</g>
+  <g class="graphml-node" data-node-id="user">
+  <rect x="24" y="24" width="140" height="44" rx="6" fill="#1f2937" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="94" y="46" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle" dominant-baseline="middle">Покупатель</text>
+</g>
+<g class="graphml-node" data-node-id="api">
+  <rect x="24" y="152" width="140" height="44" rx="6" fill="#1f2937" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="94" y="174" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle" dominant-baseline="middle">API</text>
+</g>
+</svg>
