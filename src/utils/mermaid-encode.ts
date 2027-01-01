@@ -1,4 +1,3 @@
-import { deflate } from "pako";
 import { resolveDiagramFontStack } from "@/services/diagram-typography";
 
 export interface MermaidLiveState {
@@ -39,7 +38,8 @@ function bytesToBase64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_");
 }
 
-function deflateToBase64Url(input: string): string {
+async function deflateToBase64Url(input: string): Promise<string> {
+  const { deflate } = await import("pako");
   const data = new TextEncoder().encode(input);
   const compressed = deflate(data, { level: 9 });
   return bytesToBase64Url(compressed);
@@ -50,6 +50,6 @@ export async function encodeMermaidStateForInk(
   options: { dark?: boolean; fontFamily?: string } = {},
 ): Promise<string> {
   const state = buildMermaidLiveState(source, options);
-  const serialized = deflateToBase64Url(JSON.stringify(state));
+  const serialized = await deflateToBase64Url(JSON.stringify(state));
   return `pako:${serialized}`;
 }

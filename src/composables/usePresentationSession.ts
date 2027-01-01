@@ -7,13 +7,7 @@ import { localeDirection } from "@/constants/i18n";
 import { PRESENTATION_CHROME_REVEAL_MS } from "@/services/presentation/constants";
 import { readPresentation, writePresentation } from "@/services/presentation/codec";
 import { readFrameHref } from "@/services/presentation/frame";
-import { renderPresentationGif, type PresentationGifTheme } from "@/services/presentation/gif-export";
-import { presentationGifFileName } from "@/services/presentation/gif-timeline";
-import {
-  PRESENTATION_HTML_MIME,
-  presentationHtmlFileName,
-  renderPresentationHtml,
-} from "@/services/presentation/html-export";
+import type { PresentationGifTheme } from "@/services/presentation/gif-export";
 import {
   activeTrack,
   addEffect,
@@ -544,6 +538,11 @@ export function usePresentationSession(options: {
     }
     exportingGif.value = true;
     try {
+      const [{ renderPresentationGif }, { presentationGifFileName }] =
+        await Promise.all([
+          import("@/services/presentation/gif-export"),
+          import("@/services/presentation/gif-timeline"),
+        ]);
       const blob = await renderPresentationGif({
         svg: gifContext.svg,
         frameHref: gifContext.frameHref,
@@ -568,7 +567,7 @@ export function usePresentationSession(options: {
     }
   }
 
-  function onExportHtml(): void {
+  async function onExportHtml(): Promise<void> {
     const track = currentTrack.value;
     const gifContext = options.getGifContext();
     if (!track || track.viewpoints.length === 0 || !gifContext || exportingHtml.value) {
@@ -576,6 +575,11 @@ export function usePresentationSession(options: {
     }
     exportingHtml.value = true;
     try {
+      const {
+        PRESENTATION_HTML_MIME,
+        presentationHtmlFileName,
+        renderPresentationHtml,
+      } = await import("@/services/presentation/html-export");
       const html = renderPresentationHtml({
         svg: gifContext.svg,
         frameHref: gifContext.frameHref,

@@ -19,7 +19,6 @@ import {
   isFormatEngineReady,
   renderDiagram,
 } from "@/formats";
-import { buildDiagramIrForCache } from "@/services/conversion/pipeline/convert-diagram";
 import type { TranslateFn } from "@/locales/types";
 import { resolveLocalizedErrorMessage } from "@/utils/localized-app-error";
 import {
@@ -87,11 +86,13 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
   const svg = ref("");
   const error = ref("");
   const isRendering = ref(false);
+  /** Движок этого формата ещё качается: прежняя картинка уже не актуальна. */
+  const bootingFormat = ref<DiagramFormat | null>(null);
   const engineReady = ref(false);
   const engineStatus = ref(t("app.engineLoading"));
   /** Сайт последней успешной разовой онлайн-генерации. Пусто — картинка локальная. */
   const renderedOnlineSite = ref("");
-  const { setLastDiagramIr } = useDiagramIrCache();
+  const { setRenderedDiagram } = useDiagramIrCache();
   const { alert, confirm } = useAppDialog();
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -313,9 +314,11 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
         return;
       }
       svg.value = result;
-      setLastDiagramIr(
-        buildDiagramIrForCache(diagramSource, diagramFormat.value, result),
-      );
+      setRenderedDiagram({
+        source: diagramSource,
+        format: diagramFormat.value,
+        svg: result,
+      });
       if (didAttemptedOnlineRenderSucceed(mode)) {
         onlineSnapshotKey = renderInputKey();
         renderedOnlineSite.value =
@@ -345,7 +348,7 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
       svg.value = "";
       onlineSnapshotKey = "";
       renderedOnlineSite.value = "";
-      setLastDiagramIr(null);
+      setRenderedDiagram(null);
       error.value =
         renderError instanceof Error
           ? resolveLocalizedErrorMessage(
@@ -444,6 +447,19 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
     }, RENDER_DEBOUNCE_MS);
   }
 
+  /** Пауза нужна, пока человек печатает. После загрузки движка ждать нечего. */
+  function renderWithoutDelay(): void {
+    if (onlineRenderInFlight) {
+      renderDeferred = true;
+      return;
+    }
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+    void renderDiagramView();
+  }
+
   function updateEngineStatusLabel(): void {
     if (usesOnlineRender.value) {
       void updateOnlineEngineStatus();
@@ -461,6 +477,9 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
 
   async function bootOfflineEngine(expectedFormat: DiagramFormat): Promise<void> {
     const handler = getFormatHandler(expectedFormat);
+    bootingFormat.value = handler.isEngineReady(buildFormatContext())
+      ? null
+      : expectedFormat;
 
     try {
       await bootFormatEngine(expectedFormat, buildFormatContext());
@@ -472,7 +491,7 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
       engineStatus.value = engineReady.value
         ? t("app.engineReady")
         : t("app.error");
-      scheduleRender();
+      renderWithoutDelay();
     } catch (bootError) {
       if (isStaleBoot(expectedFormat)) {
         return;
@@ -485,6 +504,10 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
         "app.engineLoadError",
       );
       error.value = engineStatus.value;
+    } finally {
+      if (bootingFormat.value === expectedFormat) {
+        bootingFormat.value = null;
+      }
     }
   }
 
@@ -599,7 +622,9 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
   return {
     svg,
     error,
-    isRendering,
+    isRendering: computed(
+      () => isRendering.value || bootingFormat.value === diagramFormat.value,
+    ),
     engineReady,
     engineStatus,
     renderedOnlineSite,

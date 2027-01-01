@@ -36,7 +36,7 @@ describe("mermaid samples render", () => {
     expect(failures).toEqual([]);
   }, 60_000);
 
-  it("parses every extension sample in both locales", () => {
+  it("parses every extension sample in both locales", async () => {
     const failures: string[] = [];
 
     for (const id of MERMAID_EXT_SAMPLE_IDS) {
@@ -46,7 +46,7 @@ describe("mermaid samples render", () => {
           failures.push(`${id}/${locale}: нет комментария про расширение Mermaid`);
           continue;
         }
-        const result = validateExtensionSource(source);
+        const result = await validateExtensionSource(source);
         if (!result) {
           failures.push(`${id}/${locale}: тип не распознан как расширение`);
           continue;

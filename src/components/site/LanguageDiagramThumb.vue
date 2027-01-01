@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { renderLanguageDiagramThumb } from "@/components/site/language-diagram-thumb";
 import { useLocale } from "@/composables/useLocale";
+import { useNearViewport } from "@/composables/useNearViewport";
 import { useUiTheme } from "@/composables/useUiTheme";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import { sanitizeSvgForPreview } from "@/utils/export";
@@ -14,6 +15,9 @@ const props = defineProps<{
 
 const { t } = useLocale();
 const { uiDarkMode } = useUiTheme();
+const root = ref<HTMLElement | null>(null);
+// Движок диаграммы весит мегабайты: не качаем его, пока до примера не дошли.
+const near = useNearViewport(root);
 const markup = ref("");
 const failed = ref(false);
 const loading = ref(true);
@@ -28,8 +32,11 @@ const caption = computed(() =>
 let requestId = 0;
 
 watch(
-  () => [props.format, props.source, uiDarkMode.value] as const,
-  async ([format, source, dark]) => {
+  () => [near.value, props.format, props.source, uiDarkMode.value] as const,
+  async ([isNear, format, source, dark]) => {
+    if (!isNear) {
+      return;
+    }
     const current = ++requestId;
     loading.value = true;
     failed.value = false;
@@ -57,6 +64,7 @@ watch(
 
 <template>
   <figure
+    ref="root"
     class="language-thumb"
     :class="{ 'is-loading': loading, 'is-failed': failed }"
     :aria-label="caption"

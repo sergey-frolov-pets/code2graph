@@ -34,7 +34,7 @@ describe("smoke: песочница", () => {
           height: Number(/viewBox="0 0 [\d.]+ ([\d.]+)/.exec(svg as string)?.[1]),
         },
       });
-      expect(validateExtensionSource(src)?.valid).toBe(true);
+      expect((await validateExtensionSource(src))?.valid).toBe(true);
     });
   }
 
@@ -42,7 +42,7 @@ describe("smoke: песочница", () => {
     for (const name of BAD) {
       const src = readFileSync(join(DIR, name), "utf8");
       await expect(tryRenderExtension(src)).rejects.toThrow(/ev|orgchart|powermap/);
-      const v = validateExtensionSource(src);
+      const v = await validateExtensionSource(src);
       expect(v?.valid).toBe(false);
       const issue = v?.issues[0];
       expect(issue).toBeDefined();

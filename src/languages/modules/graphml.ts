@@ -1,4 +1,3 @@
-import { graphmlSampleCatalog } from "@/constants/graphml-sample-diagrams";
 import { graphmlFormatHandler } from "@/formats/graphml/handler";
 import type { FormatHandler } from "@/formats/types";
 import { withKeywordCompletions } from "@/languages/keyword-completion";
@@ -40,7 +39,6 @@ export const graphmlLanguageModule: DiagramLanguageModule = {
   supportsSyntaxHighlight: true,
   supportsAutocomplete: true,
   keywords: graphmlLanguageKeywords,
-  samples: graphmlSampleCatalog,
   get handler(): FormatHandler {
     cachedHandler ??= withKeywordCompletions(
       graphmlFormatHandler,

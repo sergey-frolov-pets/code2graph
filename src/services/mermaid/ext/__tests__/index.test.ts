@@ -30,19 +30,19 @@ describe("tryRenderExtension", () => {
 });
 
 describe("validateExtensionSource", () => {
-  it("возвращает null для штатного Mermaid", () => {
-    expect(validateExtensionSource("graph TD\nA-->B")).toBeNull();
+  it("возвращает null для штатного Mermaid", async () => {
+    expect(await validateExtensionSource("graph TD\nA-->B")).toBeNull();
   });
 
-  it("валидный источник → valid: true", () => {
-    const r = validateExtensionSource(`waterfall
+  it("валидный источник → valid: true", async () => {
+    const r = await validateExtensionSource(`waterfall
 =10 : A
 =10 : B`);
     expect(r).toMatchObject({ valid: true, issues: [] });
   });
 
-  it("невалидный источник → valid: false с номером строки", () => {
-    const r = validateExtensionSource(`waterfall
+  it("невалидный источник → valid: false с номером строки", async () => {
+    const r = await validateExtensionSource(`waterfall
 +10 : A`);
     expect(r?.valid).toBe(false);
     expect(r?.issues[0].line).toBeGreaterThanOrEqual(1);

@@ -1,4 +1,3 @@
-import { structurizrSampleCatalog } from "@/constants/structurizr-sample-diagrams";
 import { structurizrFormatHandler } from "@/formats/structurizr/handler";
 import type { FormatHandler } from "@/formats/types";
 import { withKeywordCompletions } from "@/languages/keyword-completion";
@@ -40,7 +39,6 @@ export const structurizrLanguageModule: DiagramLanguageModule = {
   supportsSyntaxHighlight: true,
   supportsAutocomplete: true,
   keywords: structurizrLanguageKeywords,
-  samples: structurizrSampleCatalog,
   get handler(): FormatHandler {
     cachedHandler ??= withKeywordCompletions(
       structurizrFormatHandler,

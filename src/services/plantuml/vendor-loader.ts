@@ -131,10 +131,14 @@ export async function loadEngine(): Promise<PlantUmlApi> {
         return window.PlantUML;
       }
 
-      await loadVizGlobal();
+      // Оба файла качаются параллельно. Движок отдаём только вместе с Viz:
+      // без него PlantUML молча переключает раскладку на Smetana.
+      const vizReady = loadVizGlobal();
+      vizReady.catch(() => undefined);
 
       const embeddedSource = await loadEmbeddedSource(PLANTUML_SOURCE_ID);
       if (embeddedSource) {
+        await vizReady;
         runEmbeddedScript(embeddedSource);
         if (!window.PlantUML) {
           throw new LocalizedAppError("engine.plantumlInitFailed");
@@ -142,7 +146,8 @@ export async function loadEngine(): Promise<PlantUmlApi> {
         return window.PlantUML;
       }
 
-      return loadPlantUmlFromFile();
+      const [engine] = await Promise.all([loadPlantUmlFromFile(), vizReady]);
+      return engine;
     })();
   }
 

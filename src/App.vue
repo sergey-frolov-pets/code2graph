@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 import AppDialogHost from "@/components/AppDialogHost.vue";
 import LibraryDataLinkImportDialog from "@/components/library/LibraryDataLinkImportDialog.vue";
 import AppModalHost from "@/components/AppModalHost.vue";
@@ -21,7 +21,10 @@ import { useMediaQuery } from "@/composables/useMediaQuery";
 import { useResizableSplit } from "@/composables/useResizableSplit";
 import { provideAppShell, useAppShell } from "@/composables/useAppShell";
 import { useAppRouter } from "@/composables/useAppRouter";
-import DashboardEmbedView from "@/components/dashboard/DashboardEmbedView.vue";
+
+const DashboardEmbedView = defineAsyncComponent(
+  () => import("@/components/dashboard/DashboardEmbedView.vue"),
+);
 
 const shell = useAppShell();
 const { route } = useAppRouter();

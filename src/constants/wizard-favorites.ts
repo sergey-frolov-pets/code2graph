@@ -58,6 +58,8 @@ export interface WizardFavoriteCard {
   id: string;
   title: string;
   kind: WizardFavoriteKind;
+  /** Встроенный пример: его миниатюра грузится при показе карточки. */
+  sample?: { format: DiagramFormat; sampleId: string } | null;
   svg: string | null;
   canOpen: boolean;
   canMoveEarlier: boolean;

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, shallowRef, watch } from "vue";
 import AppModal from "@/components/AppModal.vue";
 import WizardExampleThumb from "@/components/wizard/WizardExampleThumb.vue";
 import { diagramExampleTitle } from "@/constants/diagram-example-text";
 import type { DiagramExample } from "@/constants/diagram-example-catalog";
-import { wizardThumbnailSvg } from "@/constants/wizard-thumbnails";
+import { loadWizardThumbnailSvg } from "@/constants/wizard-thumbnails";
 import { useLocale } from "@/composables/useLocale";
 
 const props = defineProps<{
@@ -21,17 +21,30 @@ const title = computed(() =>
   props.example ? diagramExampleTitle(props.example, t) : "",
 );
 
-const svg = computed(() => {
-  if (!props.example) {
-    return null;
-  }
+const svg = shallowRef<string | null>(null);
 
-  return wizardThumbnailSvg(
-    props.example.format,
-    props.example.sampleId,
-    locale.value,
-  );
-});
+watch(
+  () => [props.example, locale.value] as const,
+  async ([example, currentLocale], _previous, onCleanup) => {
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+    });
+    svg.value = null;
+    if (!example) {
+      return;
+    }
+    const loaded = await loadWizardThumbnailSvg(
+      example.format,
+      example.sampleId,
+      currentLocale,
+    ).catch(() => null);
+    if (!stale) {
+      svg.value = loaded;
+    }
+  },
+  { immediate: true },
+);
 
 const open = computed(() => props.example !== null && svg.value !== null);
 </script>

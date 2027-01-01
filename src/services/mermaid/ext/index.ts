@@ -2,22 +2,6 @@ import { detectType } from "./registry";
 import type { ExtDiagramType, ExtEngine, ExtRenderOptions } from "./types";
 import type { SyntaxCheckResult } from "@/utils/plantuml-syntax";
 
-import { waterfallEngine } from "./engines/waterfall";
-import { bubbleEngine } from "./engines/bubble";
-import { heatmapEngine } from "./engines/heatmap";
-import { orgchartEngine } from "./engines/orgchart";
-import { powermapEngine } from "./engines/powermap";
-import { evEngine } from "./engines/ev";
-import { boxplotEngine } from "./engines/boxplot";
-import { treemapEngine } from "./engines/treemap";
-import { radarEngine } from "./engines/radar";
-import { voronoiEngine } from "./engines/voronoi";
-import { seriesEngine } from "./engines/series";
-import { histogramEngine } from "./engines/histogram";
-import { infographicEngine } from "./engines/infographic";
-import { gaugeEngine } from "./engines/gauge";
-import { dashboardEngine } from "./engines/dashboard";
-
 /**
  * Точка входа расширения.
  * Возвращает SVG-строку или null, если тип не наш (тогда работает штатный Mermaid).
@@ -47,11 +31,13 @@ export async function tryRenderExtension(
  * Проверка синтаксиса для расширения.
  * `null` — тип не наш, проверку делает штатный Mermaid.
  */
-export function validateExtensionSource(source: string): SyntaxCheckResult | null {
+export async function validateExtensionSource(
+  source: string,
+): Promise<SyntaxCheckResult | null> {
   const type = detectType(source);
   if (!type) return null;
 
-  const engine = loadEngineSync(type);
+  const engine = await loadEngine(type);
   const parsed = engine.parse(source);
   if (parsed.ok) return { valid: true, issues: [] };
 
@@ -63,41 +49,6 @@ export function validateExtensionSource(source: string): SyntaxCheckResult | nul
       line: e.line,
     })),
   };
-}
-
-function loadEngineSync(type: ExtDiagramType) {
-  switch (type) {
-    case "waterfall":
-      return waterfallEngine;
-    case "bubble":
-      return bubbleEngine;
-    case "heatmap":
-      return heatmapEngine;
-    case "orgchart":
-      return orgchartEngine;
-    case "powermap":
-      return powermapEngine;
-    case "ev":
-      return evEngine;
-    case "boxplot":
-      return boxplotEngine;
-    case "treemap":
-      return treemapEngine;
-    case "radar":
-      return radarEngine;
-    case "voronoi":
-      return voronoiEngine;
-    case "series":
-      return seriesEngine;
-    case "histogram":
-      return histogramEngine;
-    case "infographic":
-      return infographicEngine;
-    case "gauge":
-      return gaugeEngine;
-    case "dashboard":
-      return dashboardEngine;
-  }
 }
 
 async function loadEngine(type: ExtDiagramType) {

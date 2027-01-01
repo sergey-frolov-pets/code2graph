@@ -41,7 +41,7 @@ export async function validateMermaidSyntax(
   // В проде __MERMAID_EXT__ = false → блок вырезается на этапе сборки.
   if (__MERMAID_EXT__) {
     const { validateExtensionSource } = await import("@/services/mermaid/ext");
-    const extResult = validateExtensionSource(source);
+    const extResult = await validateExtensionSource(source);
     if (extResult) return extResult;
   }
 

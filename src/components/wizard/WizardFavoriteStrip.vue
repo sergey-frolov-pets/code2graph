@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import ActionIcon from "@/components/icons/ActionIcon.vue";
 import WizardExampleThumb from "@/components/wizard/WizardExampleThumb.vue";
+import WizardSampleThumb from "@/components/wizard/WizardSampleThumb.vue";
 import WizardFavoriteToggle from "@/components/wizard/WizardFavoriteToggle.vue";
 import type { WizardFavoriteCard } from "@/constants/wizard-favorites";
 import type { WizardLocalFavoriteOption } from "@/composables/wizard/useWizardFavoriteGallery";
@@ -29,7 +30,7 @@ const emit = defineEmits<{
   "submit-link": [];
 }>();
 
-const { t } = useLocale();
+const { t, locale } = useLocale();
 const draggingId = ref<string | null>(null);
 const dropTargetId = ref<string | null>(null);
 
@@ -158,8 +159,15 @@ function onDragEnd(): void {
           data-testid="wizard-favorite-open"
           @click="emit('open', item.id)"
         >
+          <WizardSampleThumb
+            v-if="item.sample"
+            :format="item.sample.format"
+            :sample-id="item.sample.sampleId"
+            :locale="locale"
+            :title="item.title"
+          />
           <WizardExampleThumb
-            v-if="item.svg"
+            v-else-if="item.svg"
             :svg="item.svg"
           />
           <span

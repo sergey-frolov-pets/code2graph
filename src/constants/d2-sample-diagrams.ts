@@ -402,11 +402,20 @@ const D2_SOURCES_BY_LOCALE: Record<AppLocale, Record<D2SampleId, string>> = {
   ...D2_EXTRA,
 };
 
-const ALL_D2_SAMPLE_SOURCES = new Set<string>();
-for (const locale of SUPPORTED_LOCALES) {
-  for (const id of D2_SAMPLE_IDS) {
-    ALL_D2_SAMPLE_SOURCES.add(D2_SOURCES_BY_LOCALE[locale][id]);
+let allSampleSources: Set<string> | null = null;
+
+/** Список собирается при первом обращении, а не при загрузке модуля. */
+function getAllSampleSources(): Set<string> {
+  if (!allSampleSources) {
+    const sources = new Set<string>();
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const id of D2_SAMPLE_IDS) {
+        sources.add(D2_SOURCES_BY_LOCALE[locale][id]);
+      }
+    }
+    allSampleSources = sources;
   }
+  return allSampleSources;
 }
 
 export function getD2SampleSource(id: D2SampleId, locale: AppLocale): string {
@@ -427,7 +436,7 @@ export function findD2SampleId(
 }
 
 export function isD2SampleSource(source: string): boolean {
-  return ALL_D2_SAMPLE_SOURCES.has(source);
+  return getAllSampleSources().has(source);
 }
 
 export const d2SampleCatalog: SampleCatalog = {

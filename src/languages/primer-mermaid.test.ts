@@ -22,7 +22,7 @@ describe("mermaid language page examples", () => {
         const source = primerExample(diagramType.example, locale);
         const label = `${diagramType.id}/${locale}`;
         if (isMermaidExtDeclaration(source)) {
-          const result = validateExtensionSource(source);
+          const result = await validateExtensionSource(source);
           if (!result?.valid) {
             failures.push(`${label}: ${result?.issues[0]?.message ?? "тип не разобран"}`);
           }

@@ -1,4 +1,3 @@
-import { d2SampleCatalog } from "@/constants/d2-sample-diagrams";
 import { d2FormatHandler } from "@/formats/d2/handler";
 import type { FormatHandler } from "@/formats/types";
 import { withKeywordCompletions } from "@/languages/keyword-completion";
@@ -40,7 +39,6 @@ export const d2LanguageModule: DiagramLanguageModule = {
   supportsSyntaxHighlight: true,
   supportsAutocomplete: true,
   keywords: d2LanguageKeywords,
-  samples: d2SampleCatalog,
   get handler(): FormatHandler {
     cachedHandler ??= withKeywordCompletions(
       d2FormatHandler,

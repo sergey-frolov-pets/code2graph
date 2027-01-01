@@ -696,11 +696,20 @@ const WIREMARK_SOURCES_BY_LOCALE: Record<
   ...WIREMARK_EXTRA,
 };
 
-const ALL_WIREMARK_SAMPLE_SOURCES = new Set<string>();
-for (const locale of SUPPORTED_LOCALES) {
-  for (const id of WIREMARK_SAMPLE_IDS) {
-    ALL_WIREMARK_SAMPLE_SOURCES.add(WIREMARK_SOURCES_BY_LOCALE[locale][id]);
+let allSampleSources: Set<string> | null = null;
+
+/** Список собирается при первом обращении, а не при загрузке модуля. */
+function getAllSampleSources(): Set<string> {
+  if (!allSampleSources) {
+    const sources = new Set<string>();
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const id of WIREMARK_SAMPLE_IDS) {
+        sources.add(WIREMARK_SOURCES_BY_LOCALE[locale][id]);
+      }
+    }
+    allSampleSources = sources;
   }
+  return allSampleSources;
 }
 
 export function getWiremarkSampleSource(
@@ -724,7 +733,7 @@ export function findWiremarkSampleId(
 }
 
 export function isWiremarkSampleSource(source: string): boolean {
-  return ALL_WIREMARK_SAMPLE_SOURCES.has(source);
+  return getAllSampleSources().has(source);
 }
 
 export const wiremarkSampleCatalog: SampleCatalog = {
