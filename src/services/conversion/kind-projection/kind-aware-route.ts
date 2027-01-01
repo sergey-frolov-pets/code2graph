@@ -69,6 +69,17 @@ export function getKindAwareRouteRule(
   };
 }
 
+/** GraphML из отрисованного превью: элементы и вид сохраняются, смысл графиков — нет. */
+export function getTracedRouteRule(
+  sourceKind: DiagramKind,
+  sourceFormat: DiagramFormat,
+): ConversionRouteRule {
+  const isGraph = !getConversionRouteRule(sourceKind, sourceFormat, "graphml").blocked;
+  return isGraph && sourceKind !== "unknown"
+    ? { level: "A", blocked: false, lossIds: ["loss.effects"] }
+    : { level: "B", blocked: false, lossIds: ["loss.effects", "loss.chartSemantics"] };
+}
+
 export interface TargetKindOption {
   kind: DiagramKind;
   rule: ConversionRouteRule;
@@ -80,9 +91,12 @@ export function listTargetKindOptions(
   sourceKind: DiagramKind,
   sourceFormat: DiagramFormat,
   targetFormat: DiagramFormat,
+  traceable = false,
 ): TargetKindOption[] {
   const options: TargetKindOption[] = [];
-  const sameKindRule = getConversionRouteRule(sourceKind, sourceFormat, targetFormat);
+  const sameKindRule = traceable
+    ? getTracedRouteRule(sourceKind, sourceFormat)
+    : getConversionRouteRule(sourceKind, sourceFormat, targetFormat);
   if (!sameKindRule.blocked) {
     options.push({ kind: sourceKind, rule: sameKindRule, isSourceKind: true });
   }

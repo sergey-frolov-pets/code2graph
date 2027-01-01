@@ -502,19 +502,25 @@ function routeAbsoluteEdge(
 ): { points: PolyPoint[]; labelPoint?: PolyPoint; labelPinned: boolean } {
   const sourceCenter = nodeCenter(source);
   const targetCenter = nodeCenter(target);
+  const sourceShift = edge.sourcePort ?? edge.sourceOffset;
+  const targetShift = edge.targetPort ?? edge.targetOffset;
   const start = {
-    x: sourceCenter.x + (edge.sourceOffset?.x ?? 0),
-    y: sourceCenter.y + (edge.sourceOffset?.y ?? 0),
+    x: sourceCenter.x + (sourceShift?.x ?? 0),
+    y: sourceCenter.y + (sourceShift?.y ?? 0),
   };
   const end = {
-    x: targetCenter.x + (edge.targetOffset?.x ?? 0),
-    y: targetCenter.y + (edge.targetOffset?.y ?? 0),
+    x: targetCenter.x + (targetShift?.x ?? 0),
+    y: targetCenter.y + (targetShift?.y ?? 0),
   };
   const bends = edge.bends ?? [];
   const raw = [start, ...bends, end];
   const next = raw[1] ?? end;
   const previous = raw[raw.length - 2] ?? start;
-  const points = [clipPort(source, start, next), ...bends, clipPort(target, end, previous)];
+  const points = [
+    edge.sourcePort ? start : clipPort(source, start, next),
+    ...bends,
+    edge.targetPort ? end : clipPort(target, end, previous),
+  ];
   const sourcePoint = points[0] ?? start;
   const labelPoint = edge.label && edge.labelBox
     ? labelPointFromBox(sourcePoint, edge.labelBox)

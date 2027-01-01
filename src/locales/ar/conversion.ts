@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "مسار التحويل محظور.",
   "conversion.loss.layout": "تخطيط تلقائي بدل إحداثيات المصدر",
   "conversion.loss.styles": "الألوان وclassDef وskinparam",
+  "conversion.loss.effects": "الخطوط والظلال والتدرجات",
   "conversion.loss.nodeShapes": "أشكال العقد (معين، وشكل الملعب، ودائرة)",
   "conversion.loss.subgraphs": "الرسوم الفرعية والحزم والحدود",
   "conversion.loss.classMembers": "حقول الأصناف ودوالها",

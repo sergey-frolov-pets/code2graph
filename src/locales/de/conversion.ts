@@ -22,6 +22,7 @@ export const conversionMessages = {
   "conversion.warning.blocked": "Der Konvertierungsweg ist gesperrt.",
   "conversion.loss.layout": "Automatisches Layout statt der Quellkoordinaten",
   "conversion.loss.styles": "Farben, classDef und skinparam",
+  "conversion.loss.effects": "Schriften, Schatten und Verläufe",
   "conversion.loss.nodeShapes": "Knotenformen (Raute, Stadion, Kreis)",
   "conversion.loss.subgraphs": "Teilgraphen, Pakete und Grenzen",
   "conversion.loss.classMembers": "Klassenfelder und Methoden",

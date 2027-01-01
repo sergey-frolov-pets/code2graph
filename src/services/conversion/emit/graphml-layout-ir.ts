@@ -1,3 +1,4 @@
+import type { GraphmlArrowKind } from "@/services/graphml/graphml-visual";
 import dagre from "dagre";
 import type {
   DiagramClassMember,
@@ -42,6 +43,8 @@ export interface IrGroupLayout {
 }
 
 export interface IrEdgeLayout {
+  sourceArrow?: GraphmlArrowKind;
+  targetArrow?: GraphmlArrowKind;
   id: string;
   source: string;
   target: string;
@@ -128,6 +131,25 @@ function formatEntityAttributesLines(
   });
 }
 
+export type NodeMark = "start" | "end" | "bar";
+
+/** Фигуры без подписи: начало, конец и полоса fork/join. */
+export function resolveNodeMark(node: DiagramNode): NodeMark | undefined {
+  const mark = node.semantic?.mark;
+  if (mark === "start" || mark === "end") {
+    return mark;
+  }
+  const stereo = String(node.semantic?.stereotype ?? "").toLowerCase();
+  return stereo === "fork" || stereo === "join" ? "bar" : undefined;
+}
+
+const MARK_SIZES: Record<NodeMark, { width: number; height: number }> = {
+  start: { width: 20, height: 20 },
+  end: { width: 22, height: 22 },
+  bar: { width: 90, height: 8 },
+};
+const MARK_INK = "#1e293b";
+
 export function buildRichNodeDisplayLabel(ir: DiagramIR, node: DiagramNode): string {
   const baseLabel = node.label.replace(/\\n/g, "\n").trim() || node.id;
 
@@ -186,6 +208,9 @@ export function buildRichNodeDisplayLabel(ir: DiagramIR, node: DiagramNode): str
 }
 
 export function resolveNodeShape(ir: DiagramIR, node: DiagramNode): DiagramNodeShape {
+  if (resolveNodeMark(node) === "bar") {
+    return "rect";
+  }
   if (node.kind === "start" || node.kind === "end") {
     return "ellipse";
   }
@@ -230,6 +255,10 @@ export function resolveNodeColors(
   ir: DiagramIR,
   node: DiagramNode,
 ): { fill?: string; stroke?: string } {
+  const mark = resolveNodeMark(node);
+  if (mark) {
+    return { fill: mark === "end" ? "#ffffff" : MARK_INK, stroke: MARK_INK };
+  }
   const explicitFill = normalizeHexColor(node.visual?.fill);
   const explicitStroke = normalizeHexColor(node.visual?.stroke);
   if (explicitFill || explicitStroke) {
@@ -416,10 +445,9 @@ function buildEdgeDisplayLabel(edge: DiagramIR["edges"][number]): {
   } else if (tech && !label) {
     label = `[${tech}]`;
   }
-  if (erCardinality && label && !label.includes(erCardinality)) {
-    label = `${label} (${erCardinality})`;
-  } else if (erCardinality && !label) {
-    label = erCardinality;
+  // Мощность рисуют «лапки» на концах; текстом пишем только непонятную запись.
+  if (erCardinality && !cardinalityArrows(erCardinality)) {
+    label = label ? `${label} (${erCardinality})` : erCardinality;
   }
   if ((sourceCard || targetCard) && label) {
     const cards = `${sourceCard ?? ""}..${targetCard ?? ""}`;
@@ -431,6 +459,47 @@ function buildEdgeDisplayLabel(edge: DiagramIR["edges"][number]): {
   }
 
   return { label, sourceLabel: sourceCard, targetLabel: targetCard };
+}
+
+const CARDINALITY: Record<string, GraphmlArrowKind> = {
+  "||": "one",
+  "|o": "zeroOne",
+  "o|": "zeroOne",
+  "}|": "oneMany",
+  "|{": "oneMany",
+  "}o": "zeroMany",
+  "o{": "zeroMany",
+  "}": "many",
+  "{": "many",
+};
+
+type ArrowPair = { sourceArrow: GraphmlArrowKind; targetArrow: GraphmlArrowKind };
+
+function cardinalityArrows(raw: string): ArrowPair | undefined {
+  const [left = "", right = ""] = raw.trim().split(/--|\.\./);
+  const sourceArrow = CARDINALITY[left.trim()];
+  const targetArrow = CARDINALITY[right.trim()];
+  return sourceArrow && targetArrow ? { sourceArrow, targetArrow } : undefined;
+}
+
+/** Наконечники UML и ER; обычная стрелка остаётся без явного ключа. */
+function resolveEdgeArrows(edge: DiagramIR["edges"][number]): Partial<ArrowPair> {
+  if (edge.semantic?.cardinality) {
+    return cardinalityArrows(String(edge.semantic.cardinality)) ?? {};
+  }
+  if (edge.kind === "inherit") {
+    return { sourceArrow: "none", targetArrow: "triangle" };
+  }
+  const arrow = String(edge.semantic?.arrow ?? "");
+  const left: GraphmlArrowKind = arrow.startsWith("*") ? "diamond" : arrow.startsWith("o") ? "diamondHollow" : "none";
+  const right: GraphmlArrowKind = arrow.endsWith("*") ? "diamond" : arrow.endsWith("o") ? "diamondHollow" : "none";
+  if (left === "none" && right === "none") {
+    return {};
+  }
+  return {
+    sourceArrow: left !== "none" ? left : arrow.startsWith("<") ? "open" : "none",
+    targetArrow: right !== "none" ? right : arrow.endsWith(">") ? "open" : "none",
+  };
 }
 
 function isEdgeDirected(ir: DiagramIR, edge: DiagramIR["edges"][number]): boolean {
@@ -526,6 +595,7 @@ function layoutSequenceGrid(
       kind: edge.kind,
       directed: isEdgeDirected(ir, edge),
       dashed: isEdgeDashed(edge),
+      ...resolveEdgeArrows(edge),
       color: normalizeHexColor(edge.color),
       bends,
     };
@@ -627,6 +697,7 @@ function layoutHierarchicalTree(
       kind: edge.kind,
       directed: true,
       dashed: isEdgeDashed(edge),
+      ...resolveEdgeArrows(edge),
       color: normalizeHexColor(edge.color),
       bends: [],
     }));
@@ -765,6 +836,7 @@ export function layoutIrForGraphml(ir: DiagramIR): IrGraphmlLayoutResult {
         kind: edge.kind,
         directed: isEdgeDirected(ir, edge),
         dashed: isEdgeDashed(edge),
+        ...resolveEdgeArrows(edge),
         color: normalizeHexColor(edge.color),
         sourceLabel: labels.sourceLabel,
         targetLabel: labels.targetLabel,
@@ -819,7 +891,8 @@ export function layoutIrForGraphml(ir: DiagramIR): IrGraphmlLayoutResult {
     const displayLabel = buildRichNodeDisplayLabel(ir, node);
     const shape = resolveNodeShape(ir, node);
     const colors = resolveNodeColors(ir, node);
-    const size = measureMultilineNodeSize(displayLabel, shape);
+    const mark = resolveNodeMark(node);
+    const size = mark ? MARK_SIZES[mark] : measureMultilineNodeSize(displayLabel, shape);
     preppedNodes.set(node.id, {
       displayLabel,
       shape,
@@ -923,6 +996,7 @@ export function layoutIrForGraphml(ir: DiagramIR): IrGraphmlLayoutResult {
       kind: edge.kind,
       directed: isEdgeDirected(ir, edge),
       dashed: isEdgeDashed(edge),
+      ...resolveEdgeArrows(edge),
       color: normalizeHexColor(edge.color),
       sourceLabel: labels.sourceLabel,
       targetLabel: labels.targetLabel,

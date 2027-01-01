@@ -8,10 +8,19 @@ import {
 import type { AppLocale } from "@/constants/i18n";
 import { classifyDiagramKind } from "@/services/conversion/classify-diagram-kind";
 import { emitIrWithFramework } from "@/services/conversion/conversion-framework";
-import type { ConversionReport } from "@/services/conversion/conversion-report";
+import {
+  createConversionReport,
+  type ConversionReport,
+} from "@/services/conversion/conversion-report";
 import type { DiagramIR, DiagramKind } from "@/services/conversion/diagram-ir";
-import { getKindAwareRouteRule } from "@/services/conversion/kind-projection/kind-aware-route";
+import {
+  getKindAwareRouteRule,
+  getTracedRouteRule,
+} from "@/services/conversion/kind-projection/kind-aware-route";
 import { projectDiagramKind } from "@/services/conversion/kind-projection/project-diagram-kind";
+import { GRAPHML_IR_PAYLOAD_ATTR_NAME } from "@/services/conversion/emit/emit-graphml";
+import { emitGraphmlScene } from "@/services/conversion/trace/emit-scene";
+import { traceSvgScene } from "@/services/conversion/trace/trace-svg";
 import { wrapConvertedSource } from "@/services/conversion/emit/conversion-header";
 import { readSvgMetadata } from "@/services/conversion/metadata/svg-metadata";
 import { mergeDiagramIrWithVisualHints } from "@/services/conversion/merge/merge-diagram-ir";
@@ -41,6 +50,22 @@ export interface ConvertDiagramResult {
   ir?: DiagramIR;
 }
 
+/** Графики и календари: линии в них не соединяют элементы. */
+const UNCONNECTED_KINDS: ReadonlySet<DiagramKind> = new Set([
+  "gantt", "timing", "pie", "journey", "timeline", "xychart", "quadrant", "sankey", "packet",
+]);
+
+export function canTraceToGraphml(
+  input: Pick<ConvertDiagramInput, "sourceFormat" | "targetFormat" | "mode" | "previewSvg">,
+): boolean {
+  return (
+    input.targetFormat === "graphml" &&
+    (input.sourceFormat === "plantuml" || input.sourceFormat === "mermaid") &&
+    input.mode !== "source" &&
+    Boolean(input.previewSvg?.includes("<svg"))
+  );
+}
+
 function resolveMode(input: ConvertDiagramInput): "source" | "visual" | "combo" | "metadata" {
   if (input.mode === "source") {
     return "source";
@@ -66,6 +91,43 @@ function resolveMode(input: ConvertDiagramInput): "source" | "visual" | "combo" 
 
 function emitIrToSource(ir: DiagramIR, targetFormat: DiagramFormat): string {
   return emitIrWithFramework(ir, targetFormat);
+}
+
+/**
+ * Превью уже нарисовано движком языка, поэтому GraphML берёт из него все элементы,
+ * координаты и стили. Разбор исходника остаётся запасным путём и смысловой нагрузкой.
+ */
+function traceToGraphml(
+  input: ConvertDiagramInput,
+  ir: DiagramIR,
+  trusted: boolean,
+  kind: DiagramKind,
+): string | undefined {
+  const scene = traceSvgScene(input.previewSvg ?? "", trusted ? ir : undefined, trusted && isConnectedKind(kind));
+  if (!scene) {
+    return undefined;
+  }
+  // Негодный разбор в файл не кладём: обратная конвертация взяла бы его вместо узлов.
+  return emitGraphmlScene(
+    scene,
+    trusted ? { key: GRAPHML_IR_PAYLOAD_ATTR_NAME, json: JSON.stringify(ir) } : undefined,
+  );
+}
+
+function isConnectedKind(kind: DiagramKind): boolean {
+  return !UNCONNECTED_KINDS.has(kind);
+}
+
+/** Расширения Mermaid (waterfall, powermap) парсер принимает за граф: смысла в таком разборе нет. */
+function understandsSource(input: ConvertDiagramInput, kind: DiagramKind): boolean {
+  if (kind === "unknown") {
+    return false;
+  }
+  return !(
+    input.sourceFormat === "mermaid" &&
+    kind === "activity" &&
+    !/^\s*(?:flowchart|graph)\b/im.test(input.source)
+  );
 }
 
 interface LimitResult {
@@ -122,6 +184,7 @@ export async function convertDiagram(
   const mode = resolveMode(input);
   const kind = classifyDiagramKind(input.source, input.sourceFormat);
   const requestedKind = input.targetKind ?? kind;
+  const traceable = canTraceToGraphml(input) && requestedKind === kind;
   const metadataIr = input.previewSvg
     ? await readSvgMetadata(input.previewSvg)
     : null;
@@ -137,9 +200,10 @@ export async function convertDiagram(
   });
 
   if (
-    preliminaryReport.blocked ||
-    getKindAwareRouteRule(kind, input.sourceFormat, input.targetFormat, requestedKind).blocked ||
-    (mode === "visual" && kind === "sequence")
+    !traceable &&
+    (preliminaryReport.blocked ||
+      getKindAwareRouteRule(kind, input.sourceFormat, input.targetFormat, requestedKind).blocked ||
+      (mode === "visual" && kind === "sequence"))
   ) {
     return {
       ok: false,
@@ -218,6 +282,34 @@ export async function convertDiagram(
   }
 
   const validation = validateDiagramIr(semantic);
+  const traced = traceable
+    ? traceToGraphml(
+        input,
+        semantic,
+        !parseError && validation.valid && semantic.nodes.length > 0 && understandsSource(input, kind),
+        kind,
+      )
+    : undefined;
+  if (traced) {
+    const rule = getTracedRouteRule(kind, input.sourceFormat);
+    const tracedReport = createConversionReport({
+      sourceFormat: input.sourceFormat,
+      targetFormat: input.targetFormat,
+      kind: sourceKind,
+      targetKind,
+      level: rule.level,
+      blocked: false,
+      lossIds: [...rule.lossIds],
+      mode: mode === "metadata" ? "metadata" : mode,
+    });
+    return {
+      ok: true,
+      blocked: false,
+      targetSource: wrapConvertedSource(traced, input.targetFormat, tracedReport, input.locale),
+      report: tracedReport,
+      ir: semantic,
+    };
+  }
 
   const report = analyzeConversionLosses({
     kind: sourceKind,
