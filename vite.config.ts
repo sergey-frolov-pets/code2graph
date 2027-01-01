@@ -8,6 +8,9 @@ const appRoot = fileURLToPath(new URL(".", import.meta.url));
 const packageJson = JSON.parse(
   readFileSync(path.join(appRoot, "package.json"), "utf8"),
 ) as { version: string };
+const plantUmlPackage = JSON.parse(
+  readFileSync(path.join(appRoot, "node_modules/@plantuml/core/package.json"), "utf8"),
+) as { version: string };
 
 /**
  * Один IIFE нужен только офлайн-файлу dist-single: динамические import()
@@ -22,6 +25,7 @@ const singleFile = process.env.CODE2GRAPH_SINGLE_FILE === "1";
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
+    __PLANTUML_VERSION__: JSON.stringify(plantUmlPackage.version),
     // Расширение Mermaid включено в проде: пять своих типов диаграмм
     // (waterfall, bubble, heatmap, orgchart, ev) рисует встроенный движок.
     // Выключить сборку можно переменной окружения MERMAID_EXT=false.

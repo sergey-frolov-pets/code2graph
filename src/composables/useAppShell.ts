@@ -56,6 +56,7 @@ import {
 } from "@/services/local-data-link/constants";
 import { consumeLandingSample } from "@/services/landing-sample";
 import { parseAppRoute } from "@/router";
+import { scheduleEngineWarmup } from "@/pwa/engine-warmup";
 import { loadSampleLibrary } from "@/languages/sample-library";
 import { upsertDataLinkMarker } from "@/services/local-data-link/source-marker";
 import type { DataLinkMarkerUpdatedDetail } from "@/services/local-data-link/sync-diagram-source";
@@ -702,7 +703,7 @@ export function useAppShell(): AppShellContext {
     }
     void openSampleFromLocation();
     void initializeIncomingSources();
-    void bootEngine();
+    void bootEngine().finally(scheduleEngineWarmup);
     void loadSampleLibrary().catch(() => undefined);
     void handleShareLinkOnBoot();
     void dataLink.openFromHash();

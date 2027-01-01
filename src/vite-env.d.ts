@@ -2,6 +2,9 @@
 
 declare const __APP_VERSION__: string;
 
+/** Версия @plantuml/core. Есть только в сборке сайта. */
+declare const __PLANTUML_VERSION__: string | undefined;
+
 /**
  * Флаг сборки расширения Mermaid (свои типы диаграмм).
  * `false` в прод-конфиге → блок врезки вырезается tree-shaking'ом,

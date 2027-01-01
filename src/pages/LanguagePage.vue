@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, onMounted, watch } from "vue";
+import { scheduleEngineWarmup } from "@/pwa/engine-warmup";
 import LanguageDiagramThumb from "@/components/site/LanguageDiagramThumb.vue";
 import SiteFooter from "@/components/site/SiteFooter.vue";
 import SiteHeader from "@/components/site/SiteHeader.vue";
@@ -61,6 +62,8 @@ function exampleOf(snippet: LocalizedSnippet): string {
 
 const siteLinks = computed(() => resources.value.filter((link) => link.kind === "site"));
 const libraryLinks = computed(() => resources.value.filter((link) => link.kind === "library"));
+
+onMounted(scheduleEngineWarmup);
 </script>
 
 <template>

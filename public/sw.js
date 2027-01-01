@@ -2,6 +2,13 @@ const CACHE_PREFIX = "code2graph-";
 const SHARED_PUML_CACHE = "shared-puml-v1";
 const LIBRARY_API_CACHE = "code2graph-library-api-v1";
 
+/**
+ * Движки и чанки: адрес меняется вместе с содержимым, поэтому сохранённая копия
+ * всегда верна. Имя без CACHE_PREFIX: выпуск новой версии этот кэш не чистит.
+ */
+const FILES_CACHE = "c2g-immutable-files-v1";
+const FILES_CACHE_LIMIT = 300;
+
 // Подставляется при сборке. Имя precache и байты sw.js меняются с релизом,
 // поэтому registration.update() видит новый воркер без query ?v=.
 const APP_RELEASE = "__C2G_APP_VERSION__";
@@ -88,10 +95,61 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin === self.location.origin && url.pathname.endsWith("/deployment.json")) {
     event.respondWith(networkFirstDeploymentConfig(request));
+    return;
+  }
+
+  if (isImmutableFile(url)) {
+    event.respondWith(cacheFirstFile(event, request));
   }
 
   // Навигацию не перехватываем: документ грузит браузер (тонкий HTML + assets).
 });
+
+function isImmutableFile(url) {
+  if (url.origin !== self.location.origin) {
+    return false;
+  }
+  return (
+    /\/assets\/[^/]+-[\w-]{8}\.(?:js|css)$/.test(url.pathname) ||
+    (/\/vendor\/[^/]+\.js$/.test(url.pathname) && url.searchParams.has("v"))
+  );
+}
+
+async function cacheFirstFile(event, request) {
+  const cache = await caches.open(FILES_CACHE).catch(() => null);
+  const cached = await cache?.match(request.url).catch(() => undefined);
+  if (cached) {
+    return cached;
+  }
+
+  const response = await fetch(request);
+  // Вместо пропавшего файла сервер может отдать index.html: его не сохраняем.
+  const type = response.headers.get("Content-Type") || "";
+  if (cache && response.status === 200 && /javascript|css/.test(type)) {
+    event.waitUntil(storeFile(cache, request.url, response.clone()));
+  }
+  return response;
+}
+
+async function storeFile(cache, url, response) {
+  try {
+    await cache.put(url, response);
+    const keys = await cache.keys();
+    const { pathname } = new URL(url);
+    const isOldEngine = (key) =>
+      key.url !== url &&
+      pathname.includes("/vendor/") &&
+      new URL(key.url).pathname === pathname;
+    const extra = Math.max(0, keys.length - FILES_CACHE_LIMIT);
+    await Promise.all(
+      keys
+        .filter((key, index) => index < extra || isOldEngine(key))
+        .map((key) => cache.delete(key)),
+    );
+  } catch {
+    // Нет места на устройстве: файл по-прежнему придёт из сети.
+  }
+}
 
 async function networkFirstDeploymentConfig(request) {
   const cache = await caches.open("code2graph-deployment-v1");

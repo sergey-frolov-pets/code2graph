@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { scheduleEngineWarmup } from "@/pwa/engine-warmup";
 import {
   AppWindow,
   BarChart3,
@@ -124,6 +125,8 @@ function tryActiveScenario(): void {
     `cta-scenario-${audience.id}`,
   );
 }
+
+onMounted(scheduleEngineWarmup);
 </script>
 
 <template>
