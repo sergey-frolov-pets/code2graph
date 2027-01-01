@@ -103,6 +103,8 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
   let renderDeferred = false;
   /** Снимок входов, для которого на экране лежит разовая онлайн-картинка. */
   let onlineSnapshotKey = "";
+  /** Вход, для которого на экране лежит заранее нарисованная картинка. */
+  let defaultPreviewKey = "";
 
   const formatDefinition = computed(() =>
     getDiagramFormatDefinition(diagramFormat.value),
@@ -286,6 +288,11 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
     }
 
     if (!engineReady.value && !onlineAttempt) {
+      if (defaultPreviewKey && defaultPreviewKey !== renderInputKey()) {
+        // Текст уже другой, а движок ещё качается: показываем ожидание.
+        defaultPreviewKey = "";
+        bootingFormat.value = diagramFormat.value;
+      }
       if (!svg.value && !onlineRenderInFlight) {
         error.value = resolveEngineNotReadyMessage();
       }
@@ -500,6 +507,7 @@ export function useDiagramRender(options: UseDiagramRenderOptions) {
     if (!preview || svg.value || engineReady.value || key !== renderInputKey()) {
       return;
     }
+    defaultPreviewKey = key;
     svg.value = preview;
     setRenderedDiagram({
       source: diagramSource,

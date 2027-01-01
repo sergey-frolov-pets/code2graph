@@ -7,8 +7,53 @@ const PLANTUML_SOURCE_ID = "vendor-plantuml";
 let enginePromise: Promise<PlantUmlApi> | null = null;
 let vizGlobalPromise: Promise<void> | null = null;
 
+/** Версия в адресе: сохранённый на устройстве файл годится, пока движок тот же. */
 function getVendorUrl(fileName: string): string {
-  return new URL(`./vendor/${fileName}`, window.location.href).href;
+  const version =
+    typeof __PLANTUML_VERSION__ === "string" ? `?v=${__PLANTUML_VERSION__}` : "";
+  return new URL(`./vendor/${fileName}${version}`, document.baseURI).href;
+}
+
+const prefetches = new Map<string, Promise<void>>();
+
+function prefetchVendor(fileName: string): Promise<void> {
+  const url = getVendorUrl(fileName);
+  let prefetch = prefetches.get(url);
+  if (!prefetch) {
+    prefetch = fetch(url, { priority: "low" } as RequestInit)
+      .then((response) => response.arrayBuffer())
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+    prefetches.set(url, prefetch);
+  }
+  return prefetch;
+}
+
+/** Файл, который уже качается в фоне, второй раз не запрашиваем. */
+async function addVendorScript(fileName: string): Promise<void> {
+  const url = getVendorUrl(fileName);
+  await prefetches.get(url);
+  await new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = url;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error(`${fileName} did not load`));
+    document.head.appendChild(script);
+  });
+}
+
+/** Скачивает движок в кэш, не запуская его: разбор занял бы процессор. */
+export async function prefetchPlantUmlFiles(): Promise<void> {
+  if (
+    import.meta.env.DEV ||
+    enginePromise ||
+    getEmbeddedPayload(PLANTUML_SOURCE_ID)
+  ) {
+    return;
+  }
+  await Promise.all([prefetchVendor("viz-global.js"), prefetchVendor("plantuml.js")]);
 }
 
 function getEmbeddedPayload(elementId: string): string | null {
@@ -64,13 +109,8 @@ function loadVizGlobalFromFile(): Promise<void> {
   }
 
   if (!vizGlobalPromise) {
-    vizGlobalPromise = new Promise<void>((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = getVendorUrl("viz-global.js");
-      script.onload = () => resolve();
-      script.onerror = () =>
-        reject(new LocalizedAppError("engine.vizLoadFailed"));
-      document.head.appendChild(script);
+    vizGlobalPromise = addVendorScript("viz-global.js").catch(() => {
+      throw new LocalizedAppError("engine.vizLoadFailed");
     });
   }
 
@@ -88,20 +128,17 @@ function loadPlantUmlFromFile(): Promise<PlantUmlApi> {
     )) as Promise<PlantUmlApi>;
   }
 
-  return new Promise<PlantUmlApi>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = getVendorUrl("plantuml.js");
-    script.onload = () => {
+  return addVendorScript("plantuml.js").then(
+    () => {
       if (!window.PlantUML) {
-        reject(new LocalizedAppError("engine.plantumlInitFailed"));
-        return;
+        throw new LocalizedAppError("engine.plantumlInitFailed");
       }
-      resolve(window.PlantUML);
-    };
-    script.onerror = () =>
-      reject(new LocalizedAppError("engine.plantumlEmbeddedMissing"));
-    document.head.appendChild(script);
-  });
+      return window.PlantUML;
+    },
+    () => {
+      throw new LocalizedAppError("engine.plantumlEmbeddedMissing");
+    },
+  );
 }
 
 export async function loadVizGlobal(): Promise<void> {
