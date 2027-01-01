@@ -8,7 +8,6 @@ import { diagramExampleTitle } from "@/constants/diagram-example-text";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import type { DiagramListItemDto } from "@/constants/diagram-library";
 import type { RenderMode } from "@/constants/render-settings";
-import { wizardThumbnailSvg } from "@/constants/wizard-thumbnails";
 import {
   type WizardFavoriteCard,
   type WizardFavoriteEntry,
@@ -182,15 +181,16 @@ export function useWizardFavoriteGallery(options: {
     const favoriteRef = entry.ref;
     const example = favoriteRef.kind === "example" ? examples.get(favoriteRef.exampleId) ?? null : null;
     const title = example ? diagramExampleTitle(example, t) : entry.title;
-    const svg = example
-      ? wizardThumbnailSvg(example.format, example.sampleId, locale.value)
-      : rendered[entry.id] ?? null;
+    const sample = example
+      ? { format: example.format, sampleId: example.sampleId }
+      : null;
 
     return {
       id: entry.id,
       title,
       kind: favoriteRef.kind,
-      svg,
+      sample,
+      svg: example ? null : rendered[entry.id] ?? null,
       canOpen: example !== null || entry.source.trim().length > 0,
       canMoveEarlier: index > 0,
       canMoveLater: index < total - 1,

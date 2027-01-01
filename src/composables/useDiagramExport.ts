@@ -86,7 +86,7 @@ export function useDiagramExport(options: UseDiagramExportOptions) {
       return;
     }
 
-    const ir = getLastDiagramIr();
+    const ir = await getLastDiagramIr();
     const payload = ir ? await embedSvgMetadata(base, ir) : base;
     downloadTextFile(payload, "diagram.svg", "image/svg+xml;charset=utf-8");
   }

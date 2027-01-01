@@ -1,4 +1,3 @@
-import { wiremarkSampleCatalog } from "@/constants/wiremark-sample-diagrams";
 import { wiremarkFormatHandler } from "@/formats/wiremark/handler";
 import type { FormatHandler } from "@/formats/types";
 import { withKeywordCompletions } from "@/languages/keyword-completion";
@@ -43,7 +42,6 @@ export const wiremarkLanguageModule: DiagramLanguageModule = {
   supportsSyntaxHighlight: true,
   supportsAutocomplete: true,
   keywords: wiremarkLanguageKeywords,
-  samples: wiremarkSampleCatalog,
   get handler(): FormatHandler {
     cachedHandler ??= withKeywordCompletions(
       wiremarkFormatHandler,

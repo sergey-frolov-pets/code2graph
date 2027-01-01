@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import WizardExampleActions from "@/components/wizard/WizardExampleActions.vue";
 import WizardExampleCard from "@/components/wizard/WizardExampleCard.vue";
 import WizardExamplePopover from "@/components/wizard/WizardExamplePopover.vue";
-import WizardExampleThumb from "@/components/wizard/WizardExampleThumb.vue";
+import WizardSampleThumb from "@/components/wizard/WizardSampleThumb.vue";
 import WizardFavoriteToggle from "@/components/wizard/WizardFavoriteToggle.vue";
 import { diagramExampleTitle } from "@/constants/diagram-example-text";
 import type { DiagramExample } from "@/constants/diagram-example-catalog";
@@ -13,7 +13,7 @@ import {
   WIZARD_GALLERY_LONG_PRESS_MOVE_PX,
   WIZARD_GALLERY_LONG_PRESS_MS,
 } from "@/constants/wizard-gallery";
-import { wizardThumbnailSvg } from "@/constants/wizard-thumbnails";
+import { hasWizardThumbnail } from "@/constants/wizard-thumbnails";
 import { useLocale } from "@/composables/useLocale";
 const props = defineProps<{
   examples: readonly DiagramExample[];
@@ -60,7 +60,7 @@ const floatingExample = computed(
   () => props.examples.find((example) => example.id === floatingId.value) ?? null,
 );
 const floatingCanEnlarge = computed(() =>
-  floatingExample.value ? thumbnailFor(floatingExample.value) !== null : false,
+  floatingExample.value ? hasThumbnail(floatingExample.value) : false,
 );
 const floatingLayoutKey = computed(() =>
   floatingExample.value && floatingMode.value
@@ -68,8 +68,8 @@ const floatingLayoutKey = computed(() =>
     : "",
 );
 
-function thumbnailFor(example: DiagramExample): string | null {
-  return wizardThumbnailSvg(example.format, example.sampleId, locale.value);
+function hasThumbnail(example: DiagramExample): boolean {
+  return hasWizardThumbnail(example.format, example.sampleId, locale.value);
 }
 
 function bindArticle(id: string, element: unknown): void {
@@ -215,16 +215,12 @@ onBeforeUnmount(() => {
         :aria-label="diagramExampleTitle(example, t)"
         @click="onOpenClick(example)"
       >
-        <WizardExampleThumb
-          v-if="thumbnailFor(example)"
-          :svg="thumbnailFor(example)!"
+        <WizardSampleThumb
+          :format="example.format"
+          :sample-id="example.sampleId"
+          :locale="locale"
+          :title="diagramExampleTitle(example, t)"
         />
-        <span
-          v-else
-          class="wizard-example__fallback"
-        >
-          {{ diagramExampleTitle(example, t) }}
-        </span>
       </button>
       <p class="wizard-example__title">
         {{ diagramExampleTitle(example, t) }}

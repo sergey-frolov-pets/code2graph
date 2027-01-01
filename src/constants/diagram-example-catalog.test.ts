@@ -26,7 +26,7 @@ import {
   wizardTagFontSizePx,
 } from "@/constants/wizard-gallery";
 import { wizardThumbnailFileName } from "@/constants/wizard-gallery";
-import { sanitizeThumbnailSvg, wizardThumbnailSvg } from "@/constants/wizard-thumbnails";
+import { loadWizardThumbnailSvg, sanitizeThumbnailSvg } from "@/constants/wizard-thumbnails";
 import type { AppLocale } from "@/constants/i18n";
 import { formatMessage } from "@/locales/messages";
 import { enMessages } from "@/locales/en";
@@ -178,7 +178,7 @@ describe("diagram example catalog", () => {
     expect(sanitized.match(/xmlns=/g)).toHaveLength(1);
   });
 
-  it("stores a light thumbnail for every example in both locales", () => {
+  it("stores a light thumbnail for every example in both locales", async () => {
     for (const example of DIAGRAM_EXAMPLES) {
       for (const locale of ["ru", "en"] as const) {
         const filePath = path.join(
@@ -187,7 +187,7 @@ describe("diagram example catalog", () => {
           wizardThumbnailFileName(example.format, example.sampleId),
         );
         expect(existsSync(filePath), filePath).toBe(true);
-        const svg = wizardThumbnailSvg(example.format, example.sampleId, locale);
+        const svg = await loadWizardThumbnailSvg(example.format, example.sampleId, locale);
         expect(svg, example.id).toContain("<svg");
         expect(svg?.match(/<svg\b[^>]*\sxmlns="[^"]*"\sxmlns="/), example.id).toBeNull();
       }

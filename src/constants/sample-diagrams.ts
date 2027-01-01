@@ -15,11 +15,9 @@ import type { WiremarkSampleId } from "@/constants/wiremark-sample-diagrams";
 import type { D2SampleId } from "@/constants/d2-sample-diagrams";
 import type { GraphmlSampleId } from "@/constants/graphml-sample-diagrams";
 import type { StructurizrSampleId } from "@/constants/structurizr-sample-diagrams";
-import {
-  getDiagramFormatDefinition,
-  getLanguageModule,
-} from "@/languages/registry";
+import { getDiagramFormatDefinition } from "@/languages/registry";
 import type { SampleCatalog } from "@/languages/sample-catalog";
+import { SAMPLE_CATALOGS } from "@/languages/sample-registry";
 
 export { PLANTUML_SAMPLE_IDS, type PlantUmlSampleId };
 export type { MermaidSampleId };
@@ -39,8 +37,8 @@ export interface SampleSelection {
 }
 
 export function getSampleCatalog(format: DiagramFormat): SampleCatalog | null {
-  const catalog = getLanguageModule(format).samples;
-  if (!catalog || !getLanguageModule(format).definition.supportsSamples) {
+  const catalog = SAMPLE_CATALOGS[format];
+  if (!catalog || !getDiagramFormatDefinition(format).supportsSamples) {
     return null;
   }
 
@@ -126,16 +124,36 @@ export function findAnySampleSelection(
   return null;
 }
 
+let selectionBySource: Map<string, SampleSelection> | null = null;
+
+/**
+ * Панель редактора спрашивает об этом на каждое нажатие клавиши, поэтому
+ * тексты примеров собираем один раз. Порядок обхода решает, какой пример
+ * победит при одинаковом тексте: сначала язык интерфейса, затем формат.
+ */
+function getSelectionBySource(): Map<string, SampleSelection> {
+  if (!selectionBySource) {
+    const index = new Map<string, SampleSelection>();
+    for (const locale of SUPPORTED_LOCALES) {
+      for (const format of listRegisteredFormats()) {
+        const catalog = getSampleCatalog(format);
+        for (const id of catalog?.ids ?? []) {
+          const text = catalog!.getSource(id, locale);
+          if (!index.has(text)) {
+            index.set(text, { format, id });
+          }
+        }
+      }
+    }
+    selectionBySource = index;
+  }
+  return selectionBySource;
+}
+
 export function findAnySampleSelectionAnyLocale(
   source: string,
 ): SampleSelection | null {
-  for (const locale of SUPPORTED_LOCALES) {
-    const selection = findAnySampleSelection(source, locale);
-    if (selection) {
-      return selection;
-    }
-  }
-  return null;
+  return getSelectionBySource().get(source) ?? null;
 }
 
 export function getDefaultFileNameForSample(

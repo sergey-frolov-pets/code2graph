@@ -17,8 +17,6 @@ import {
 import { DIAGRAM_FILE_ACCEPT, detectFormatFromFileName } from "@/languages/registry";
 import { wrapUntrustedPromptData } from "@/services/llm/llm-prompts";
 import type { AiChatAttachment } from "@/types/ai-chat-session";
-import { extractPdfText } from "@/utils/ai-chat-pdf-text";
-import { extractXlsxText } from "@/utils/ai-chat-xlsx-text";
 
 const TEXT_FILE_EXTENSION = ".txt";
 const PASTED_TEXT_MIME_TYPE = "text/plain";
@@ -231,6 +229,7 @@ export async function readAiChatAttachment(file: File): Promise<ReadAiChatAttach
       };
     }
     if (kind === "pdf") {
+      const { extractPdfText } = await import("@/utils/ai-chat-pdf-text");
       return {
         ok: true,
         attachment: {
@@ -242,6 +241,7 @@ export async function readAiChatAttachment(file: File): Promise<ReadAiChatAttach
       };
     }
     if (kind === "spreadsheet") {
+      const { extractXlsxText } = await import("@/utils/ai-chat-xlsx-text");
       return {
         ok: true,
         attachment: {

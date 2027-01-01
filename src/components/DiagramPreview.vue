@@ -2,8 +2,7 @@
 import { computed, onMounted, onUnmounted, provide, ref, toRef, watch } from "vue";
 import AppearanceModal from "@/components/AppearanceModal.vue";
 import DiagramToolbar from "@/components/DiagramToolbar.vue";
-import PresentationPanel from "@/components/preview/PresentationPanel.vue";
-import PresentationStage from "@/components/preview/PresentationStage.vue";
+import { defineAsyncComponent } from "vue";
 import { presentationSessionKey } from "@/components/preview/presentation-session";
 import LoadingState from "@/components/ui/LoadingState.vue";
 import PanelDualScreenButton from "@/components/PanelDualScreenButton.vue";
@@ -20,6 +19,14 @@ import { readFrameFile, readFrameHref } from "@/services/presentation/frame";
 import type { DiagramFormat } from "@/constants/diagram-format-ids";
 import { sanitizeSvgForPreview } from "@/utils/export";
 import { onlineRenderSiteFor } from "@/utils/online-render-site";
+
+// Панель и сцена презентации грузятся, когда презентацию включили.
+const PresentationPanel = defineAsyncComponent(
+  () => import("@/components/preview/PresentationPanel.vue"),
+);
+const PresentationStage = defineAsyncComponent(
+  () => import("@/components/preview/PresentationStage.vue"),
+);
 
 const props = defineProps<{
   svg: string;
@@ -270,6 +277,23 @@ async function onFrameDrop(event: DragEvent): Promise<void> {
   emit("importFrame", { label: result.label, source: result.source });
 }
 
+// Закрытую панель не размонтируем: она помнит своё положение на экране.
+const presentationPanelRequested = ref(false);
+watch(
+  () => presentation.enabled.value && presentation.panelOpen.value,
+  (open) => {
+    if (open) {
+      presentationPanelRequested.value = true;
+    }
+  },
+  { immediate: true },
+);
+const presentationStageNeeded = computed(
+  () =>
+    presentation.enabled.value &&
+    (presentation.panelOpen.value || presentation.document.value !== null),
+);
+
 watch(
   () => props.dualScreenActive,
   (active) => {
@@ -413,7 +437,7 @@ watch(
             </div>
           </div>
           <PresentationStage
-            v-if="presentation.enabled.value"
+            v-if="presentationStageNeeded"
             :snapshot="snapshot"
             :effects-live="effectsLive"
             :effect-elapsed-ms="presentation.playback.phaseElapsedMs.value"
@@ -439,7 +463,10 @@ watch(
         >
           {{ frameError }}
         </p>
-        <PresentationPanel :t="t" />
+        <PresentationPanel
+          v-if="presentationPanelRequested"
+          :t="t"
+        />
         <div
           v-if="isRendering"
           class="preview-loading-overlay"
